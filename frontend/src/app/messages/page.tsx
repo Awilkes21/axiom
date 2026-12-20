@@ -1,440 +1,292 @@
 "use client";
-
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AsyncState } from "@/components/feedback/async-state";
-import { FormToast } from "@/components/feedback/form-toast";
-import { PageShell } from "@/components/layout/page-shell";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, Plus, Send } from "lucide-react";
+import { useWorkspace } from "@/components/layout/page-shell";
+import { TeamSearch } from "@/components/team-search";
+import { Title, Empty, Loading, Monogram, Modal, Problem } from "@/components/ui";
+import { useRequest, useAction } from "@/hooks/use-request";
 import { useRealtimeEvents } from "@/hooks/use-realtime-events";
 import {
   createConversation,
-  getMyTeams,
   listConversationMessages,
   listConversations,
-  searchPublicTeams,
   sendConversationMessage,
+  getTeamDetails,
 } from "@/lib/api/endpoints";
-import type { Conversation, ConversationMessage, Team } from "@/types/domain";
+import type { Conversation, Team } from "@/types/domain";
+import { day, time } from "@/lib/schedule";
+import "./messages.css";
 
-function messageTypeLabel(type: ConversationMessage["messageType"]) {
-  if (type === "scrim_request") {
-    return "Scrim request";
-  }
-  if (type === "scrim_response") {
-    return "Scrim response";
-  }
-  if (type === "system") {
-    return "System";
-  }
-  return "Message";
-}
-
-function formatTimestamp(value: string) {
-  return new Date(value).toLocaleString([], {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-export default function MessagesPage() {
-  const [loading, setLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [toastError, setToastError] = useState<string | null>(null);
-  const [myTeams, setMyTeams] = useState<Team[]>([]);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [selectedConversationId, setSelectedConversationId] = useState<number | null>(null);
-  const [messages, setMessages] = useState<ConversationMessage[]>([]);
-  const [messagesLoading, setMessagesLoading] = useState(false);
-  const [senderTeamId, setSenderTeamId] = useState<number | null>(null);
-  const [draftMessage, setDraftMessage] = useState("");
-  const [sending, setSending] = useState(false);
-  const [startFromTeamId, setStartFromTeamId] = useState<number | null>(null);
-  const [teamSearch, setTeamSearch] = useState("");
-  const [teamSearchResults, setTeamSearchResults] = useState<Team[]>([]);
-  const [selectedRecipientTeam, setSelectedRecipientTeam] = useState<Team | null>(null);
-  const [startingConversation, setStartingConversation] = useState(false);
-
-  const myTeamIds = useMemo(() => new Set(myTeams.map((team) => team.id)), [myTeams]);
-
-  const selectedConversation = useMemo(
-    () => conversations.find((conversation) => conversation.id === selectedConversationId) ?? null,
-    [conversations, selectedConversationId],
+export default function Messages() {
+  const { team } = useWorkspace();
+  const to = Number(useSearchParams().get("to"));
+  return team ? (
+    <Inbox key={team.id + "-" + to} team={team} to={to} />
+  ) : (
+    <Empty href="/" action="Create a team">
+      Join a team to start a conversation.
+    </Empty>
   );
-
-  const senderOptions = useMemo(() => {
-    if (!selectedConversation) {
-      return [];
-    }
-    return [selectedConversation.team1, selectedConversation.team2].filter((team) =>
-      myTeamIds.has(team.id),
+}
+function Inbox({ team, to }: { team: Team; to: number }) {
+  const { teams } = useWorkspace();
+  const router = useRouter();
+  const [id, select] = useState(0),
+    [q, search] = useState(""),
+    [create, open] = useState(false);
+  const [drafts, edit] = useState<Record<number, string>>({});
+  const threads = useRequest("threads", listConversations);
+  const { busy, run, error } = useAction();
+  const list =
+    threads.data?.conversations.filter((c) => [c.team1.id, c.team2.id].includes(team.id)) ?? [];
+  function other(c: Conversation) {
+    return c.team1.id === team.id ? c.team2 : c.team1;
+  }
+  const target = list.find((c) => other(c).id === to);
+  const [following, follow] = useState(!!to);
+  const needsThread = following && !!to && !target && !threads.loading && to !== team.id;
+  const recipient = useRequest(needsThread ? String(to) : null, () => getTeamDetails(to));
+  const active =
+    list.find((c) => c.id === id) ?? (following ? target : undefined) ?? (id ? undefined : list[0]);
+  const visible = list.filter((c) => other(c).name.toLowerCase().includes(q.trim().toLowerCase()));
+  useEffect(() => {
+    if (!id && active) select(active.id);
+  }, [id, active]);
+  useRealtimeEvents((e) => {
+    if (e.type === "message:created") threads.refresh();
+  });
+  function close() {
+    open(false);
+    follow(false);
+    if (to) router.replace("/messages?teamId=" + team.id);
+  }
+  function start(recipientId: number) {
+    void run(
+      () => createConversation(team.id, recipientId),
+      ({ conversationId }) => {
+        search("");
+        open(false);
+        follow(false);
+        select(conversationId);
+        threads.refresh();
+      },
     );
-  }, [myTeamIds, selectedConversation]);
-
-  const loadConversations = useCallback(
-    async (preferredConversationId?: number) => {
-      const response = await listConversations();
-      if (response.error) {
-        setErrorMessage(response.error.message);
-        return;
-      }
-
-      const nextConversations = response.data?.conversations ?? [];
-      setConversations(nextConversations);
-
-      const nextSelectedId =
-        preferredConversationId ??
-        selectedConversationId ??
-        nextConversations[0]?.id ??
-        null;
-      setSelectedConversationId(nextSelectedId);
-    },
-    [selectedConversationId],
-  );
-
-  const loadMessages = useCallback(async (conversationId: number) => {
-    setMessagesLoading(true);
-    const response = await listConversationMessages(conversationId);
-    setMessagesLoading(false);
-    if (response.error) {
-      setToastError(response.error.message);
-      return;
-    }
-    setMessages(response.data?.messages ?? []);
-  }, []);
-
-  useEffect(() => {
-    let mounted = true;
-
-    async function load() {
-      const [teamsResponse, conversationsResponse] = await Promise.all([
-        getMyTeams(),
-        listConversations(),
-      ]);
-
-      if (!mounted) {
-        return;
-      }
-
-      if (teamsResponse.error) {
-        setErrorMessage(teamsResponse.error.message);
-        setLoading(false);
-        return;
-      }
-      if (conversationsResponse.error) {
-        setErrorMessage(conversationsResponse.error.message);
-        setLoading(false);
-        return;
-      }
-
-      const teams = teamsResponse.data?.teams ?? [];
-      const nextConversations = conversationsResponse.data?.conversations ?? [];
-      setMyTeams(teams);
-      setConversations(nextConversations);
-      setStartFromTeamId(teams[0]?.id ?? null);
-      setSelectedConversationId(nextConversations[0]?.id ?? null);
-      setLoading(false);
-    }
-
-    void load();
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (selectedConversationId) {
-      void loadMessages(selectedConversationId);
-    } else {
-      setMessages([]);
-    }
-  }, [loadMessages, selectedConversationId]);
-
-  useEffect(() => {
-    if (senderOptions.length > 0 && !senderOptions.some((team) => team.id === senderTeamId)) {
-      setSenderTeamId(senderOptions[0].id);
-    }
-  }, [senderOptions, senderTeamId]);
-
-  useEffect(() => {
-    const query = teamSearch.trim();
-    if (query.length < 2 || selectedRecipientTeam) {
-      setTeamSearchResults([]);
-      return;
-    }
-
-    let canceled = false;
-    const timeout = window.setTimeout(async () => {
-      const response = await searchPublicTeams(query);
-      if (canceled) {
-        return;
-      }
-      if (response.error) {
-        setToastError(response.error.message);
-        return;
-      }
-      setTeamSearchResults(
-        (response.data?.teams ?? []).filter((team) => !myTeamIds.has(team.id)).slice(0, 6),
-      );
-    }, 200);
-
-    return () => {
-      canceled = true;
-      window.clearTimeout(timeout);
-    };
-  }, [myTeamIds, selectedRecipientTeam, teamSearch]);
-
-  useRealtimeEvents((event) => {
-    if (event.type !== "message:created") {
-      return;
-    }
-    void loadConversations(event.conversationId);
-    if (event.conversationId && event.conversationId === selectedConversationId) {
-      void loadMessages(event.conversationId);
-    }
-  });
-
-  async function onStartConversation(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setToastMessage(null);
-    setToastError(null);
-
-    if (!startFromTeamId || !selectedRecipientTeam) {
-      setToastError("Choose your team and a recipient team.");
-      return;
-    }
-
-    setStartingConversation(true);
-    const response = await createConversation(startFromTeamId, selectedRecipientTeam.id);
-    setStartingConversation(false);
-    if (response.error) {
-      setToastError(response.error.message);
-      return;
-    }
-
-    const conversationId = response.data?.conversationId;
-    setToastMessage("Conversation opened.");
-    setTeamSearch("");
-    setTeamSearchResults([]);
-    setSelectedRecipientTeam(null);
-    await loadConversations(conversationId);
   }
-
-  async function onSendMessage(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setToastMessage(null);
-    setToastError(null);
-
-    const body = draftMessage.trim();
-    if (!selectedConversationId || !senderTeamId || !body) {
-      return;
-    }
-
-    setSending(true);
-    const response = await sendConversationMessage(selectedConversationId, senderTeamId, body);
-    setSending(false);
-    if (response.error) {
-      setToastError(response.error.message);
-      return;
-    }
-
-    setDraftMessage("");
-    await loadMessages(selectedConversationId);
-    await loadConversations(selectedConversationId);
-  }
-
+  const [mobileList, back] = useState(!to);
   return (
-    <PageShell title="Messages" eyebrow="Team inbox">
-      <FormToast message={toastMessage} tone="success" onClose={() => setToastMessage(null)} />
-      <FormToast message={toastError} tone="error" onClose={() => setToastError(null)} />
-
-      <AsyncState loading={loading} errorMessage={errorMessage} hasData={true}>
-        <div className="grid gap-5 xl:grid-cols-[340px_1fr]">
-          <div className="grid gap-5">
-            <section className="app-card px-5 py-5">
-              <h2 className="section-title">Start Conversation</h2>
-              <form className="mt-4 grid gap-3" onSubmit={onStartConversation}>
-                <label className="text-sm font-medium text-slate-700">
-                  From
-                  <select
-                    className="app-input mt-1"
-                    value={startFromTeamId ?? ""}
-                    onChange={(event) => setStartFromTeamId(Number(event.target.value))}
-                  >
-                    {myTeams.map((team) => (
-                      <option key={team.id} value={team.id}>
-                        {team.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="relative text-sm font-medium text-slate-700">
-                  To
-                  <input
-                    className="app-input mt-1"
-                    value={selectedRecipientTeam?.name ?? teamSearch}
-                    onChange={(event) => {
-                      setSelectedRecipientTeam(null);
-                      setTeamSearch(event.target.value);
-                    }}
-                    placeholder="Search public teams"
-                  />
-                  {teamSearchResults.length > 0 ? (
-                    <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-md border border-[var(--border)] bg-white shadow-lg">
-                      {teamSearchResults.map((team) => (
-                        <button
-                          key={team.id}
-                          type="button"
-                          className="block w-full px-3 py-2 text-left text-sm hover:bg-[var(--panel-muted)]"
-                          onClick={() => {
-                            setSelectedRecipientTeam(team);
-                            setTeamSearchResults([]);
-                          }}
-                        >
-                          {team.name}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </label>
-
-                <button
-                  type="submit"
-                  className="btn-primary"
-                  disabled={startingConversation || myTeams.length === 0}
-                >
-                  {startingConversation ? "Opening..." : "Open thread"}
-                </button>
-              </form>
-            </section>
-
-            <section className="app-card px-5 py-5">
-              <h2 className="section-title">Threads</h2>
-              <div className="mt-4 space-y-2">
-                {conversations.map((conversation) => {
-                  const active = conversation.id === selectedConversationId;
-                  return (
-                    <button
-                      key={conversation.id}
-                      type="button"
-                      className={`w-full rounded-md border px-3 py-3 text-left ${
-                        active
-                          ? "border-[var(--accent)] bg-emerald-50"
-                          : "border-[var(--border)] bg-white hover:bg-[var(--panel-muted)]"
-                      }`}
-                      onClick={() => setSelectedConversationId(conversation.id)}
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <p className="font-bold text-slate-900">{conversation.otherTeam.name}</p>
-                        {conversation.latestMessage ? (
-                          <span className="text-xs text-slate-500">
-                            {formatTimestamp(conversation.latestMessage.createdAt)}
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="mt-1 line-clamp-2 text-sm text-slate-600">
-                        {conversation.latestMessage?.body ?? "No messages yet."}
-                      </p>
-                    </button>
-                  );
-                })}
-                {conversations.length === 0 ? (
-                  <p className="text-sm text-slate-600">No team conversations yet.</p>
-                ) : null}
-              </div>
-            </section>
-          </div>
-
-          <section className="app-card flex min-h-[620px] flex-col px-5 py-5">
-            {selectedConversation ? (
-              <>
-                <div className="border-b border-[var(--border)] pb-4">
-                  <h2 className="section-title">
-                    {selectedConversation.team1.name} / {selectedConversation.team2.name}
-                  </h2>
-                  <p className="mt-1 text-sm text-slate-600">
-                    Scrim requests and team messages live in the same thread.
-                  </p>
-                </div>
-
-                <div className="flex-1 space-y-3 overflow-y-auto py-4">
-                  {messagesLoading ? (
-                    <p className="text-sm text-slate-600">Loading messages...</p>
-                  ) : null}
-                  {messages.map((message) => {
-                    const fromMyTeam = Boolean(message.senderTeamId && myTeamIds.has(message.senderTeamId));
-                    return (
-                      <div
-                        key={message.id}
-                        className={`flex ${fromMyTeam ? "justify-end" : "justify-start"}`}
-                      >
-                        <div
-                          className={`max-w-[720px] rounded-md border px-4 py-3 ${
-                            fromMyTeam
-                              ? "border-emerald-200 bg-emerald-50"
-                              : "border-[var(--border)] bg-white"
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-sm font-bold text-slate-900">
-                              {message.senderTeamName ?? "Axiom"}
-                            </p>
-                            <span className="status-pill">{messageTypeLabel(message.messageType)}</span>
-                            <span className="text-xs text-slate-500">
-                              {formatTimestamp(message.createdAt)}
-                            </span>
-                          </div>
-                          <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{message.body}</p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {!messagesLoading && messages.length === 0 ? (
-                    <p className="text-sm text-slate-600">This thread is open. Send the first message.</p>
-                  ) : null}
-                </div>
-
-                <form className="border-t border-[var(--border)] pt-4" onSubmit={onSendMessage}>
-                  <div className="grid gap-3 md:grid-cols-[220px_1fr_auto]">
-                    <select
-                      className="app-input"
-                      value={senderTeamId ?? ""}
-                      onChange={(event) => setSenderTeamId(Number(event.target.value))}
-                    >
-                      {senderOptions.map((team) => (
-                        <option key={team.id} value={team.id}>
-                          {team.name}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      className="app-input"
-                      value={draftMessage}
-                      onChange={(event) => setDraftMessage(event.target.value)}
-                      placeholder="Type a message"
-                      maxLength={2000}
-                    />
-                    <button
-                      type="submit"
-                      className="btn-primary"
-                      disabled={sending || !draftMessage.trim() || !senderTeamId}
-                    >
-                      {sending ? "Sending..." : "Send"}
-                    </button>
-                  </div>
-                </form>
-              </>
-            ) : (
-              <div className="flex flex-1 items-center justify-center">
-                <p className="text-sm text-slate-600">Open or start a conversation.</p>
-              </div>
-            )}
-          </section>
+    <>
+      <Title title="Messages" hint={team.name}>
+        <button className="primary" onClick={() => open(true)}>
+          <Plus />
+          New conversation
+        </button>
+      </Title>
+      <Problem text={threads.error} retry={threads.refresh} />
+      {threads.loading ? (
+        <Loading />
+      ) : !list.length ? (
+        <Empty>No conversations for {team.name} yet.</Empty>
+      ) : (
+        <div className="inbox" data-list={mobileList}>
+          <aside>
+            <div className="thread-filter">
+              <input
+                aria-label="Filter conversations"
+                placeholder="Filter conversations"
+                type="search"
+                value={q}
+                onChange={(e) => search(e.target.value)}
+              />
+            </div>
+            {visible.map((c) => (
+              <button
+                key={c.id}
+                className="thread"
+                aria-pressed={active?.id === c.id}
+                onClick={() => {
+                  select(c.id);
+                  back(false);
+                  follow(false);
+                }}
+              >
+                <Monogram name={other(c).name} />
+                <span className="grow">
+                  <b>{other(c).name}</b>
+                  <small>{c.latestMessage?.body ?? "No messages yet"}</small>
+                </span>
+                {c.latestMessage && <small>{time(c.latestMessage.createdAt)}</small>}
+              </button>
+            ))}
+            {!visible.length && <Empty>No matching teams.</Empty>}
+          </aside>
+          {!active ? (
+            <Loading label="Opening conversation…" />
+          ) : (
+            <Thread
+              key={active.id}
+              team={team}
+              id={active.id}
+              other={other(active)}
+              draft={drafts[active.id] ?? ""}
+              setDraft={(text) => edit((prev) => ({ ...prev, [active.id]: text }))}
+              refresh={threads.refresh}
+              back={() => back(true)}
+            />
+          )}
         </div>
-      </AsyncState>
-    </PageShell>
+      )}
+      {(create || needsThread) && (
+        <Modal title="New conversation" close={close}>
+          <div className="stack">
+            <p>
+              Sending as <b>{team.name}</b>
+            </p>
+            {needsThread ? (
+              <button
+                disabled={busy || recipient.loading}
+                className="primary"
+                onClick={() => {
+                  back(false);
+                  start(to);
+                }}
+              >
+                Message {recipient.data?.team.name ?? "opposing team"}
+              </button>
+            ) : (
+              <TeamSearch
+                label="Recipient team"
+                exclude={teams.map((t) => t.id)}
+                select={(t) => {
+                  back(false);
+                  start(t.id);
+                }}
+              />
+            )}
+            <Problem text={error} />
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+function Thread({
+  team,
+  id,
+  other,
+  draft,
+  setDraft,
+  refresh,
+  back,
+}: {
+  team: Team;
+  id: number;
+  other: Team;
+  draft: string;
+  setDraft: (text: string) => void;
+  refresh: () => void;
+  back: () => void;
+}) {
+  const feed = useRequest(String(id), () => listConversationMessages(id));
+  const { busy, run, error } = useAction();
+  const log = useRef<HTMLDivElement>(null);
+  useRealtimeEvents((e) => {
+    if (e.type === "message:created" && e.conversationId === id) feed.refresh();
+  });
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [feed.data]);
+  function send() {
+    if (!draft.trim() || busy) return;
+    void run(
+      () => sendConversationMessage(id, team.id, draft.trim()),
+      () => {
+        setDraft("");
+        feed.refresh();
+        refresh();
+      },
+    );
+  }
+  return (
+    <section className="thread-body">
+      <header className="inline">
+        <button className="icon thread-back" onClick={back} aria-label="Conversations">
+          <ArrowLeft />
+        </button>
+        <h2 className="grow">{other.name}</h2>
+        {other.visibility === "public" && (
+          <Link className="link" href={"/teams/" + other.id}>
+            View team
+          </Link>
+        )}
+      </header>
+      <div className="log" ref={log} role="log">
+        {feed.loading ? (
+          <Loading />
+        ) : !feed.data?.messages.length ? (
+          <Empty>Start the conversation with {other.name}.</Empty>
+        ) : (
+          feed.data.messages.map((m) => (
+            <article data-mine={team.id === m.senderTeamId} key={m.id}>
+              <div className="inline">
+                <b>{m.senderDisplayName || m.senderTeamName || "Axiom"}</b>
+                <small>
+                  {m.senderTeamName} · {day(m.createdAt)} · {time(m.createdAt)}
+                </small>
+              </div>
+              {m.messageType !== "message" && (
+                <div className="overline accent">{m.messageType.replace("_", " ")}</div>
+              )}
+              <p>{m.body}</p>
+              {m.messageType === "scrim_request" && (
+                <Link
+                  className="link"
+                  href={
+                    "/scrims/marketplace?teamId=" +
+                    team.id +
+                    "&view=" +
+                    (team.id === m.senderTeamId ? "sent" : "host")
+                  }
+                >
+                  View requests
+                </Link>
+              )}
+            </article>
+          ))
+        )}
+      </div>
+      <div className="compose">
+        <Problem text={feed.error || error} retry={feed.error ? feed.refresh : undefined} />
+        <form
+          className="inline"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <textarea
+            className="grow"
+            rows={2}
+            aria-label="Message"
+            placeholder={"Message as " + team.name}
+            value={draft}
+            maxLength={2000}
+            readOnly={busy}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                send();
+              }
+            }}
+          />
+          <button className="primary" disabled={busy || !draft.trim()} aria-label="Send message">
+            <Send />
+            Send
+          </button>
+        </form>
+      </div>
+    </section>
   );
 }

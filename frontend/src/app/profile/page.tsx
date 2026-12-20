@@ -1,293 +1,145 @@
 "use client";
-
-import { useEffect, useState } from "react";
-import { AsyncState } from "@/components/feedback/async-state";
-import { FormToast } from "@/components/feedback/form-toast";
-import { PageShell } from "@/components/layout/page-shell";
+import { useState } from "react";
+import { useWorkspace } from "@/components/layout/page-shell";
+import { useAction } from "@/hooks/use-request";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
-import { getCurrentUser, updateCurrentUser } from "@/lib/api/endpoints";
+import { useBackendHealth } from "@/hooks/use-backend-health";
+import { updateCurrentUser } from "@/lib/api/endpoints";
+import { clearAuthToken } from "@/lib/auth/token";
+import { Title, Problem } from "@/components/ui";
 import type { User } from "@/types/domain";
 
-export default function ProfilePage() {
-  const [loading, setLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<{
-    email?: string;
-    timezone?: string;
-    discordHandle?: string;
-    bio?: string;
-    newPassword?: string;
-    confirmPassword?: string;
-  }>({});
-  const [user, setUser] = useState<User | null>(null);
-  const [email, setEmail] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [timezone, setTimezone] = useState("");
-  const [discordHandle, setDiscordHandle] = useState("");
-  const [bio, setBio] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPasswordFields, setShowPasswordFields] = useState(false);
-
-  useUnsavedChanges(
-    !loading &&
-      Boolean(
-        email !== (user?.email ?? "") ||
-          displayName !== (user?.displayName ?? "") ||
-          timezone !== (user?.timezone ?? "") ||
-          discordHandle !== (user?.discordHandle ?? "") ||
-          bio !== (user?.bio ?? "") ||
-          (showPasswordFields && (newPassword || confirmPassword)),
-      ) &&
-      !saving,
-  );
-
-  useEffect(() => {
-    let mounted = true;
-
-    async function load() {
-      const response = await getCurrentUser();
-      if (!mounted) {
-        return;
-      }
-
-      if (response.error) {
-        setErrorMessage(response.error.message);
-        setLoading(false);
-        return;
-      }
-
-      setUser(response.data?.user ?? null);
-      setEmail(response.data?.user?.email ?? "");
-      setDisplayName(response.data?.user?.displayName ?? "");
-      setTimezone(response.data?.user?.timezone ?? "");
-      setDiscordHandle(response.data?.user?.discordHandle ?? "");
-      setBio(response.data?.user?.bio ?? "");
-      setLoading(false);
-    }
-
-    void load();
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setErrorMessage(null);
-    setFieldErrors({});
-
-    if (!email.trim()) {
-      setFieldErrors({ email: "Email is required." });
-      return;
-    }
-
-    if (showPasswordFields && newPassword && newPassword.length < 8) {
-      setFieldErrors({ newPassword: "New password must be at least 8 characters." });
-      return;
-    }
-
-    if (showPasswordFields && newPassword && newPassword !== confirmPassword) {
-      setFieldErrors({ confirmPassword: "Password confirmation does not match." });
-      return;
-    }
-
-    const nextEmail = email.trim();
-    const nextDisplayName = displayName.trim();
-    const nextTimezone = timezone.trim();
-    const nextDiscordHandle = discordHandle.trim();
-    const nextBio = bio.trim();
-
-    const payload: {
-      email?: string;
-      displayName?: string;
-      timezone?: string;
-      discordHandle?: string;
-      bio?: string;
-      password?: string;
-    } = {};
-
-    if (nextEmail !== (user?.email ?? "")) {
-      payload.email = nextEmail;
-    }
-
-    // Do not overwrite existing optional profile fields with blanks unless a non-blank value is provided.
-    if (nextDisplayName && nextDisplayName !== (user?.displayName ?? "")) {
-      payload.displayName = nextDisplayName;
-    }
-    if (nextTimezone && nextTimezone !== (user?.timezone ?? "")) {
-      payload.timezone = nextTimezone;
-    }
-    if (nextDiscordHandle && nextDiscordHandle !== (user?.discordHandle ?? "")) {
-      payload.discordHandle = nextDiscordHandle;
-    }
-    if (nextBio && nextBio !== (user?.bio ?? "")) {
-      payload.bio = nextBio;
-    }
-
-    if (showPasswordFields && newPassword) {
-      payload.password = newPassword;
-    }
-
-    if (Object.keys(payload).length === 0) {
-      setToastMessage("No changes to save.");
-      return;
-    }
-
-    setSaving(true);
-    const response = await updateCurrentUser(payload);
-    setSaving(false);
-
-    if (response.error) {
-      setErrorMessage(response.error.message);
-      return;
-    }
-
-    setUser(response.data?.user ?? null);
-    setNewPassword("");
-    setConfirmPassword("");
-    setShowPasswordFields(false);
-    setToastMessage("Profile updated.");
-  }
-
+export default function Profile() {
+  const { user } = useWorkspace();
+  return user && <Settings user={user} />;
+}
+function Settings({ user }: { user: User }) {
+  const { refresh, notify } = useWorkspace();
+  const { status, loading, errorMessage } = useBackendHealth();
+  const fields = ["email", "displayName", "discordHandle", "timezone", "bio"] as const;
+  const [values, set] = useState({
+    email: user.email,
+    displayName: user.displayName ?? "",
+    discordHandle: user.discordHandle ?? "",
+    timezone: user.timezone ?? "",
+    bio: user.bio ?? "",
+  });
+  const [password, write] = useState(""),
+    [confirmation, retype] = useState("");
+  const { busy, error, run, fail } = useAction();
+  const changed = fields.filter((k) => values[k] !== (user[k] ?? ""));
+  const dirty = !!(changed.length || password || confirmation);
+  useUnsavedChanges(dirty && !busy);
   return (
-    <PageShell title="Profile" eyebrow="Account settings">
-      <FormToast message={toastMessage} tone="success" onClose={() => setToastMessage(null)} />
-      <AsyncState loading={loading} errorMessage={errorMessage} hasData={Boolean(user)}>
-        <section className="app-card px-5 py-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="section-title">Account Details</h2>
-            <span className="status-pill">Signed in</span>
+    <>
+      <Title title="Profile">
+        <button
+          className="secondary"
+          disabled={busy}
+          onClick={() => {
+            if (dirty && !confirm("Discard changes and sign out?")) return;
+            clearAuthToken();
+            localStorage.removeItem("axiom.team");
+            location.assign("/login");
+          }}
+        >
+          Sign out
+        </button>
+      </Title>
+      <div className="columns">
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (password !== confirmation) return fail("Passwords do not match.");
+            const patch = Object.fromEntries(changed.map((k) => [k, values[k].trim()]));
+            void run(
+              () => updateCurrentUser({ ...patch, ...(password ? { password } : {}) }),
+              ({ user: updated }) => {
+                set({ ...values, ...Object.fromEntries(fields.map((k) => [k, updated[k] ?? ""])) });
+                write("");
+                retype("");
+                refresh();
+                notify("Profile saved.");
+              },
+            );
+          }}
+        >
+          <div className="pair">
+            {fields.slice(0, 4).map((k, i) => (
+              <label key={k}>
+                {["Email", "Display name", "Discord handle", "Time zone"][i]}
+                <input
+                  type={i === 0 ? "email" : "text"}
+                  required={i === 0}
+                  autoComplete={["email", "nickname", "off", "off"][i]}
+                  maxLength={i > 1 ? 64 : i === 1 ? 50 : 255}
+                  placeholder={
+                    i === 3 ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined
+                  }
+                  value={values[k]}
+                  onChange={(e) => set({ ...values, [k]: e.target.value })}
+                />
+              </label>
+            ))}
           </div>
-          <form className="mt-3 grid gap-3 md:grid-cols-2" onSubmit={onSubmit}>
-            <label className="app-label">
-              Email
-              <input
-                className="app-input"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                aria-invalid={Boolean(fieldErrors.email)}
-                aria-describedby={fieldErrors.email ? "profile-email-error" : undefined}
-              />
-              {fieldErrors.email ? (
-                <p id="profile-email-error" className="mt-1 text-xs text-red-700">
-                  {fieldErrors.email}
-                </p>
-              ) : null}
-            </label>
-            <label className="app-label">
-              Display Name
-              <input
-                className="app-input"
-                value={displayName}
-                onChange={(event) => setDisplayName(event.target.value)}
-              />
-            </label>
-            <label className="app-label">
-              Timezone
-              <input
-                className="app-input"
-                placeholder="America/New_York"
-                value={timezone}
-                onChange={(event) => setTimezone(event.target.value)}
-                aria-invalid={Boolean(fieldErrors.timezone)}
-              />
-            </label>
-            <label className="app-label">
-              Discord Handle
-              <input
-                className="app-input"
-                placeholder="user#1234"
-                value={discordHandle}
-                onChange={(event) => setDiscordHandle(event.target.value)}
-                aria-invalid={Boolean(fieldErrors.discordHandle)}
-              />
-            </label>
-            <label className="app-label md:col-span-2">
-              Bio
-              <textarea
-                className="app-input"
-                rows={3}
-                value={bio}
-                onChange={(event) => setBio(event.target.value)}
-                aria-invalid={Boolean(fieldErrors.bio)}
-              />
-            </label>
-            <div className="md:col-span-2">
-              {!showPasswordFields ? (
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => setShowPasswordFields(true)}
-                >
-                  Change password
-                </button>
-              ) : (
-                <div className="grid gap-3 rounded-md border border-[var(--border)] bg-[var(--panel-muted)] p-4 md:grid-cols-2">
-                  <label className="app-label">
-                    New Password
-                    <input
-                      className="app-input"
-                      type="password"
-                      value={newPassword}
-                      onChange={(event) => setNewPassword(event.target.value)}
-                      aria-invalid={Boolean(fieldErrors.newPassword)}
-                      aria-describedby={fieldErrors.newPassword ? "profile-new-password-error" : undefined}
-                    />
-                    {fieldErrors.newPassword ? (
-                      <p id="profile-new-password-error" className="mt-1 text-xs text-red-700">
-                        {fieldErrors.newPassword}
-                      </p>
-                    ) : null}
-                  </label>
-                  <label className="app-label">
-                    Confirm New Password
-                    <input
-                      className="app-input"
-                      type="password"
-                      value={confirmPassword}
-                      onChange={(event) => setConfirmPassword(event.target.value)}
-                      aria-invalid={Boolean(fieldErrors.confirmPassword)}
-                      aria-describedby={fieldErrors.confirmPassword ? "profile-confirm-password-error" : undefined}
-                    />
-                    {fieldErrors.confirmPassword ? (
-                      <p id="profile-confirm-password-error" className="mt-1 text-xs text-red-700">
-                        {fieldErrors.confirmPassword}
-                      </p>
-                    ) : null}
-                  </label>
-                  <div className="md:col-span-2">
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      onClick={() => {
-                        setShowPasswordFields(false);
-                        setNewPassword("");
-                        setConfirmPassword("");
-                      }}
-                    >
-                      Cancel password change
-                    </button>
-                  </div>
-                </div>
-              )}
+          <label>
+            Bio
+            <textarea
+              value={values.bio}
+              rows={4}
+              maxLength={500}
+              onChange={(e) => set({ ...values, bio: e.target.value })}
+            />
+          </label>
+          <details className="rule">
+            <summary>Change password</summary>
+            <div className="pair">
+              <label>
+                New password
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  placeholder="At least 8 characters"
+                  value={password}
+                  onChange={(e) => write(e.target.value)}
+                />
+              </label>
+              <label>
+                Confirm password
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  required={!!password}
+                  value={confirmation}
+                  onChange={(e) => retype(e.target.value)}
+                />
+              </label>
             </div>
-            <div className="md:col-span-2">
-              <button
-                type="submit"
-                disabled={saving}
-                className="btn-primary disabled:opacity-60"
-              >
-                {saving ? "Saving..." : "Save Profile"}
-              </button>
-            </div>
-          </form>
-        </section>
-      </AsyncState>
-    </PageShell>
+          </details>
+          <Problem text={error} />
+          <div>
+            <button disabled={!dirty || busy} className="primary">
+              {busy ? "Saving…" : "Save changes"}
+            </button>
+          </div>
+        </form>
+        <aside className="panel stack">
+          <h3>Local schedule</h3>
+          <p className="muted">
+            Match times follow your device’s time zone,{" "}
+            {Intl.DateTimeFormat().resolvedOptions().timeZone}. Your profile time zone is for
+            reference.
+          </p>
+          <div className="rule between">
+            Backend status{" "}
+            <span className="mono">
+              {loading ? "Checking…" : errorMessage ? "Unavailable" : status}
+            </span>
+          </div>
+        </aside>
+      </div>
+    </>
   );
 }

@@ -63,6 +63,8 @@ docker compose run --rm backend npm run migrate
 docker compose run --rm backend npm run seed
 ```
 
+For a populated calendar, marketplace, inbox, and team directory, run the optional [demo seed](#practice-data-for-local-testing) after migrations.
+
 View logs:
 
 ```sh
@@ -83,6 +85,32 @@ Reset the database volume:
 ```sh
 docker compose down -v
 ```
+
+## Practice data for local testing
+
+Run this against a **local development database only** after migrations. The demo creates accounts with a shared password and works with or without the original seed.
+
+```sh
+docker compose run --rm backend npm run seed:demo
+```
+
+Outside Docker, set `DB_URL` in your shell to point to local Postgres and run `npm --prefix backend run seed:demo` from the repo root.
+
+[Sign in](http://localhost:3001/login) with the password `practice-room` for any account below.
+
+| Email | What to try |
+| --- | --- |
+| `avery@axiom.test` | Start with Daybreak in Valorant. Check the schedule, compare availability, review applicants, or switch to any of the other five games. |
+| `blair@axiom.test` | Manage Lantern and five other opponents. Accept a request from Daybreak or reply in Messages. |
+| `jade@axiom.test` | Manage Daybreak as a manager. |
+| `ren@axiom.test` | Check the coach’s view of Daybreak. |
+| `kit@axiom.test` | Edit individual availability as a player and review an invitation to another team. |
+| `skye@axiom.test` | Check the substitute’s view of Daybreak. |
+| `scout@axiom.test` | Start without a team, then accept a player invitation from Daybreak. |
+
+To try both sides of a booking, open Avery and Blair in separate browser profiles. In Avery’s **Find scrims → Applied**, find the pending request to Lantern. As Blair, open **Find scrims → My postings** and accept Daybreak’s request for the matching time. Check both schedules for the confirmed scrim.
+
+The seed adds 42 teams across six games and four weeks of practice starting today in US Eastern time. Run it again to extend the schedule through the next four weeks. It tracks generated teams and dates in `axiom_demo_seed`, leaves existing days and decisions intact, and stops if any demo email is already taken on first run. Use a fresh local database to replay the original scenarios.
 
 ## Rebuild And Restart
 

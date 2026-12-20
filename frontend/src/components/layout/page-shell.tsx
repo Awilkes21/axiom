@@ -1,125 +1,206 @@
 "use client";
-
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { PropsWithChildren } from "react";
-import { FormToast } from "@/components/feedback/form-toast";
-import { useRealtimeNotifications } from "@/hooks/use-realtime-notifications";
-import { useRealtimeTeamSubscriptions } from "@/hooks/use-realtime-team-subscriptions";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { ChevronDown, X, UserRound } from "lucide-react";
+import { getAuthToken } from "@/lib/auth/token";
+import { getGames, getMyTeams, getCurrentUser } from "@/lib/api/endpoints";
+import { setRealtimeTeamSubscriptions } from "@/lib/realtime/events";
+import { useRealtimeEvents } from "@/hooks/use-realtime-events";
+import { useRequest } from "@/hooks/use-request";
+import type { Game, Team, User } from "@/types/domain";
+import { Brand, Loading, Problem } from "@/components/ui";
 
-type PageShellProps = PropsWithChildren<{
-  title: string;
-  eyebrow?: string;
-  actions?: React.ReactNode;
-}>;
-
-const navigation = [
-  { href: "/", label: "Games" },
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/teams", label: "Teams" },
-  { href: "/messages", label: "Messages" },
-  { href: "/scrims", label: "Calendar" },
-  { href: "/scrims/marketplace", label: "Marketplace" },
-  { href: "/profile", label: "Profile" },
-];
-
-function isActive(pathname: string, href: string) {
-  if (href === "/") {
-    return pathname === "/";
-  }
-  if (href === "/scrims") {
-    return pathname === "/scrims";
-  }
-  return pathname === href || pathname.startsWith(`${href}/`);
+type Workspace = {
+  games: Game[];
+  teams: Team[];
+  team?: Team;
+  user?: User;
+  game?: Game;
+  refresh: () => void;
+  notify: (text: string) => void;
+  remember: (id: number) => void;
+};
+const Context = createContext<Workspace | null>(null);
+export function useWorkspace() {
+  return useContext(Context)!;
 }
+const links = [
+  ["/dashboard", "Schedule"],
+  ["/scrims/marketplace", "Find scrims"],
+  ["/teams", "Teams"],
+  ["/messages", "Messages"],
+  ["/", "Games"],
+];
+const preference = "axiom.team";
+export function PageShell({ children }: { children: ReactNode }) {
+  const route = usePathname();
+  if (route === "/login" || route === "/signup") return children;
+  return <WorkspaceShell>{children}</WorkspaceShell>;
+}
+function WorkspaceShell({ children }: { children: ReactNode }) {
+  const path = usePathname(),
+    params = useSearchParams(),
+    router = useRouter();
 
-export function PageShell({ title, eyebrow, actions, children }: PageShellProps) {
-  const pathname = usePathname();
-  const realtimeNotification = useRealtimeNotifications();
-  useRealtimeTeamSubscriptions();
+  const [signed, setSigned] = useState<boolean>();
+  const [saved, setSaved] = useState(0);
+  const [notice, tell] = useState("");
+  const catalog = useRequest("games", getGames);
+  const profile = useRequest(signed ? "user" : null, getCurrentUser);
+  const memberships = useRequest(signed ? "teams" : null, getMyTeams);
+  useEffect(() => {
+    const active = !!getAuthToken();
+    setSigned(active);
+    setSaved(Number(localStorage.getItem(preference)));
+    if (path !== "/" && !active)
+      router.replace("/login?redirect=" + encodeURIComponent(path + window.location.search));
+  }, [path, router]);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => tell(""), 4200);
+    return () => clearTimeout(t);
+  }, [notice]);
+  useEffect(() => {
+    setRealtimeTeamSubscriptions(memberships.data?.teams.map((t) => t.id) ?? []);
+  }, [memberships.data]);
 
+  const teams = memberships.data?.teams ?? [],
+    games = catalog.data?.games ?? [];
+  const title = Number(params.get("titleId"));
+  const teamId = path.startsWith("/teams/")
+    ? Number(path.split("/")[2])
+    : Number(params.get("teamId"));
+  const choices = title ? teams.filter((t) => t.titleId === title) : teams;
+  const team =
+    choices.find((t) => t.id === teamId) ?? choices.find((t) => t.id === saved) ?? choices[0];
+  useEffect(() => {
+    if (teamId && team?.id === teamId) {
+      localStorage.setItem(preference, String(teamId));
+      setSaved(teamId);
+    }
+  }, [teamId, team?.id]);
+  const game = games.find((g) => g.id === (title || team?.titleId));
+  if (signed === undefined || (!signed && path !== "/")) return <Loading />;
+  const user = profile.data?.user;
+  function remember(id: number) {
+    localStorage.setItem(preference, String(id));
+    setSaved(id);
+  }
+  function switchTeam(id: number) {
+    remember(id);
+    if (path.startsWith("/teams/")) router.push("/teams/" + id);
+    else if (path.startsWith("/games/") || path === "/") router.push("/dashboard");
+    else router.push(path + "?teamId=" + id);
+  }
+  const loading = catalog.loading || profile.loading || memberships.loading;
+  const error = profile.error || memberships.error || (path !== "/" ? catalog.error : undefined);
+  function refresh() {
+    memberships.refresh();
+    profile.refresh();
+  }
   return (
-    <div className="min-h-screen">
-      <FormToast
-        message={realtimeNotification.message}
-        tone={realtimeNotification.tone}
-        onClose={realtimeNotification.clear}
-      />
-
-      <div className="mx-auto flex w-full max-w-[1440px] gap-6 px-4 py-4 md:px-6">
-        <aside className="sticky top-4 hidden h-[calc(100vh-2rem)] w-64 shrink-0 flex-col app-card md:flex">
-          <div className="border-b border-[var(--border)] px-5 py-5">
-            <Link href="/" className="text-xl font-bold tracking-normal text-[var(--foreground)]">
-              Axiom
-            </Link>
-            <p className="mt-1 text-xs font-medium text-[var(--muted)]">Competitive operations</p>
-          </div>
-
-          <nav className="flex flex-1 flex-col gap-1 px-3 py-4">
-            {navigation.map((item) => {
-              const active = isActive(pathname, item.href);
-              return (
+    <Context.Provider value={{ teams, team, games, user, game, refresh, notify: tell, remember }}>
+      <a href="#content" className="skip">
+        Skip to content
+      </a>
+      <header className="mast">
+        <div className="shell">
+          <Brand href={signed ? "/dashboard" : "/"} />
+          {signed ? (
+            <>
+              <nav aria-label="Primary">
+                {links.map(([href, label]) => {
+                  const current =
+                    path === href ||
+                    (href === "/dashboard" && path === "/scrims") ||
+                    (href === "/teams" && path.startsWith("/teams/")) ||
+                    (href === "/" && path.startsWith("/games/"));
+                  return (
+                    <Link key={href} aria-current={current ? "page" : undefined} href={href}>
+                      {label}
+                    </Link>
+                  );
+                })}
+              </nav>
+              <div className="account">
+                {teams.length > 0 && (
+                  <label className="switch">
+                    <span>{team?.name ?? "Choose team"}</span>
+                    <ChevronDown />
+                    <select
+                      aria-label="Active team"
+                      value={team?.id ?? ""}
+                      onChange={(e) => switchTeam(+e.target.value)}
+                    >
+                      {!team && (
+                        <option value="" disabled>
+                          Choose team
+                        </option>
+                      )}
+                      {teams.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} · {games.find((g) => g.id === t.titleId)?.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`rounded-md px-3 py-2 text-sm font-semibold ${
-                    active
-                      ? "bg-[var(--accent)] text-white"
-                      : "text-[#3b4944] hover:bg-[var(--panel-muted)]"
-                  }`}
+                  className="profile-link"
+                  aria-label={"Profile " + (user?.displayName?.slice(0, 2).toUpperCase() ?? "")}
+                  title={user?.displayName || "Profile"}
+                  href="/profile"
                 >
-                  {item.label}
+                  {user?.displayName?.slice(0, 2).toUpperCase() || <UserRound />}
                 </Link>
-              );
-            })}
-          </nav>
-
-          <div className="border-t border-[var(--border)] px-4 py-4">
-            <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2">
-              <p className="text-xs font-bold text-emerald-900">Realtime enabled</p>
-              <p className="mt-1 text-xs text-emerald-800">Team updates stream while you work.</p>
-            </div>
-          </div>
-        </aside>
-
-        <main className="min-w-0 flex-1">
-          <header className="mb-4 app-card md:hidden">
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
-              <Link href="/" className="text-lg font-bold text-[var(--foreground)]">
-                Axiom
+              </div>
+              <Realtime notify={tell} />
+            </>
+          ) : (
+            <div className="account">
+              <Link href="/login">Sign in</Link>
+              <Link className="primary" href="/signup">
+                Create account
               </Link>
-              <span className="status-pill">Live</span>
             </div>
-            <nav className="flex gap-2 overflow-x-auto px-3 py-3">
-              {navigation.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`whitespace-nowrap rounded-md px-3 py-2 text-sm font-semibold ${
-                    isActive(pathname, item.href)
-                      ? "bg-[var(--accent)] text-white"
-                      : "bg-white text-[#3b4944]"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
-          </header>
-
-          <div className="mb-5 flex flex-col gap-3 app-card px-5 py-5 md:flex-row md:items-center md:justify-between">
-            <div>
-              {eyebrow ? (
-                <p className="mb-1 text-xs font-bold uppercase text-[var(--accent)]">{eyebrow}</p>
-              ) : null}
-              <h1 className="text-2xl font-bold text-[var(--foreground)] md:text-3xl">{title}</h1>
-            </div>
-            {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
-          </div>
-
-          <div className="pb-10">{children}</div>
-        </main>
-      </div>
-    </div>
+          )}
+        </div>
+      </header>
+      <main className="shell" id="content">
+        {error ? (
+          <Problem
+            text={error}
+            retry={() => {
+              refresh();
+              catalog.refresh();
+            }}
+          />
+        ) : loading ? (
+          <Loading />
+        ) : (
+          <>
+            <Problem text={catalog.error} retry={catalog.refresh} />
+            {children}
+          </>
+        )}
+      </main>
+      {notice && (
+        <div className="toast" role="status">
+          {notice}
+          <button className="icon" aria-label="Dismiss" onClick={() => tell("")}>
+            <X />
+          </button>
+        </div>
+      )}
+    </Context.Provider>
   );
+}
+function Realtime({ notify }: { notify: (s: string) => void }) {
+  const path = usePathname();
+  useRealtimeEvents((event) => {
+    if (event.message && (path !== "/messages" || event.type !== "message:created"))
+      notify(event.message);
+  });
+  return null;
 }

@@ -1,0 +1,455 @@
+.plan-tools {
+  margin-bottom: 18px;
+}
+.plan-tools .tabs {
+  min-width: 260px;
+}
+.plan-tools .actions {
+  gap: 20px;
+}
+.week-strip,
+.month,
+.painter {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.week-strip > button {
+  padding: 14px clamp(10px, 1.3vw, 22px);
+  border: 1px solid var(--line);
+  margin-left: -1px;
+  text-align: left;
+  background: #181b1d;
+}
+.week-strip > button:hover,
+.month button:hover,
+.fixtures button:hover {
+  background: var(--raised);
+}
+.week-strip > button[aria-pressed="true"] {
+  background: #262b22;
+  box-shadow: inset 0 3px var(--accent);
+}
+.day-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.day-label b {
+  font-size: 24px;
+  letter-spacing: -0.04em;
+}
+.bars {
+  display: flex;
+  align-items: end;
+  height: 43px;
+  gap: 3px;
+  margin: 10px 0 15px;
+}
+.bars i {
+  flex: 1;
+  background: #687780;
+}
+[aria-pressed="true"] .bars i {
+  background: var(--accent);
+}
+.fixture-count {
+  font-size: 13px;
+  font-weight: 520;
+  color: #b5bec4;
+}
+[aria-pressed="true"] .fixture-count {
+  color: var(--text);
+}
+.strip-caption {
+  margin: 7px 0 24px;
+}
+.strip-caption select {
+  width: auto;
+  color: var(--muted);
+  padding: 2px 6px;
+  font-size: 13px;
+  min-height: 32px;
+  border: none;
+}
+.fixtures {
+  border-top: 1px solid var(--line);
+}
+.fixtures button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 18px;
+  font-size: 18px;
+  padding: 16px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.fixtures button[aria-pressed="true"] {
+  background: #202426;
+  box-shadow: inset 2px 0 var(--accent);
+}
+.fixtures time {
+  font-size: 19px;
+  color: var(--accent);
+  margin-right: 8px;
+}
+.fixtures .lucide,
+.queue .lucide {
+  color: var(--muted);
+}
+.match h2 {
+  font: 700 clamp(34px, 3vw, 46px)/1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  margin-bottom: 8px;
+}
+.match .muted {
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+.queue h3 {
+  margin-bottom: 8px;
+}
+.queue .row {
+  padding: 13px 0;
+}
+.queue .link {
+  margin-top: 12px;
+}
+.coverage {
+  margin-top: 14px;
+  gap: 12px;
+}
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  background: #769860;
+}
+.roster-scroll {
+  overflow: auto;
+  padding-bottom: 4px;
+}
+.matrix {
+  display: grid;
+  gap: 4px;
+  align-items: center;
+  min-width: 570px;
+}
+.matrix time {
+  font-size: 12px;
+  color: var(--muted);
+}
+.member-line {
+  display: contents;
+}
+.member-line > span,
+.matrix > span,
+.matrix > small {
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  height: 100%;
+  align-content: center;
+}
+.member-line > .cell {
+  display: block;
+  background: #25292c;
+  height: 25px;
+}
+.member-line > .cell[data-free="true"] {
+  background: #66835b;
+}
+.member-line > .cell[data-active="true"] {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.member-line > .cell[data-active="true"][data-free="true"] {
+  background: var(--accent);
+}
+.matrix > button {
+  font: 500 13px var(--mono);
+  color: var(--muted);
+  height: 32px;
+}
+.matrix > button:hover,
+.matrix > button[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--accent);
+}
+.month {
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+}
+.month > * {
+  background: var(--bg);
+  padding: 10px;
+}
+.month button {
+  min-height: 108px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+}
+.month button[data-today="true"] {
+  color: var(--accent);
+  box-shadow: inset 0 2px var(--accent);
+}
+.month button span {
+  font-size: 13px;
+  width: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  background: #2a362b;
+  color: #d0e7c4;
+  padding: 4px 6px;
+}
+.month button span.pending {
+  background: #392f23;
+  color: var(--amber);
+}
+.month button span.canceled {
+  background: var(--panel);
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.painter {
+  gap: 4px;
+  overflow: auto;
+  max-height: 56dvh;
+  grid-template-columns: repeat(7, minmax(93px, 1fr));
+  user-select: none;
+}
+.painter b {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  font-size: 13px;
+  padding: 5px 0;
+  display: block;
+}
+.painter button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 10px;
+  width: 100%;
+  margin-bottom: 3px;
+  font: 13px var(--mono);
+  background: #2b3035;
+  min-height: 31px;
+}
+.painter button[aria-pressed="true"] {
+  background: #43582e;
+  color: #eaffc6;
+  box-shadow: inset 3px 0 var(--accent);
+}
+.painter button:hover {
+  outline: 1px solid white;
+  outline-offset: -1px;
+}
+@media (max-width: 1050px) {
+  .bars {
+    gap: 2px;
+  }
+  .fixtures button {
+    gap: 12px;
+  }
+  .fixtures time {
+    margin: 0;
+  }
+  .plan-tools .tabs {
+    min-width: 0;
+  }
+}
+@media (max-width: 680px) {
+  .week-strip > button {
+    padding: 8px 5px;
+    text-align: center;
+  }
+  .day-label {
+    display: block;
+  }
+  .day-label b {
+    display: block;
+    font-size: 20px;
+  }
+  .day-label .overline {
+    font-size: 10px;
+  }
+  .bars {
+    gap: 1px;
+    height: 28px;
+    margin: 6px 0;
+  }
+  .fixture-count span {
+    display: none;
+  }
+  .strip-caption {
+    gap: 4px;
+    margin-bottom: 18px;
+  }
+  .strip-caption small,
+  .strip-caption select {
+    font-size: 11px;
+  }
+  .plan-tools {
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .plan-tools .tabs {
+    width: 100%;
+  }
+  .plan-tools .actions {
+    gap: 6px;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .plan-tools b {
+    font-size: 13px;
+  }
+  .plan-tools .pager button {
+    padding: 0 9px;
+  }
+  .fixtures button {
+    padding: 14px 10px;
+    font-size: 16px;
+    gap: 10px;
+  }
+  .fixtures .monogram {
+    display: none;
+  }
+  .fixtures time {
+    font-size: 16px;
+  }
+  .fixtures .status {
+    font-size: 12px;
+  }
+  .coverage {
+    margin-top: 8px;
+  }
+  .matrix > button {
+    height: 42px;
+  }
+  .month > * {
+    padding: 6px;
+    text-align: center;
+  }
+  .month button {
+    min-height: 62px;
+    align-items: center;
+  }
+  .month button span {
+    font-size: 0;
+    height: 5px;
+    padding: 0;
+    background: #9fc193;
+  }
+  .month button span.pending {
+    background: var(--amber);
+  }
+  .month button span.canceled {
+    background: var(--edge);
+  }
+  .painter button {
+    min-height: 42px;
+  }
+}
+
+.cell:hover {
+  outline: 1px solid white;
+}
+.cell {
+  border: none;
+}
+@media (max-width: 900px) {
+  .day-content > section,
+  .day-content > aside {
+    display: contents;
+  }
+  .day-content {
+    gap: 16px;
+  }
+  .day-content .coverage {
+    order: 1;
+  }
+  .day-content .queue,
+  .day-content aside > section {
+    order: 2;
+  }
+}
+.agenda .row {
+  display: grid;
+  grid-template-columns: 128px 78px 1fr 110px 24px;
+}
+.agenda .row > span:first-child {
+  color: var(--muted);
+}
+.agenda .row time {
+  color: var(--accent);
+}
+.agenda .row b {
+  font-size: 16px;
+}
+@media (max-width: 680px) {
+  .agenda .row {
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+    gap: 6px 10px;
+  }
+  .agenda .row > span:first-child {
+    grid-column: 1/-1;
+    font-size: 13px;
+  }
+  .agenda .row svg {
+    display: none;
+  }
+  .day-content .match {
+    gap: 14px;
+  }
+  .day-content .match h2 {
+    font-size: 30px;
+  }
+}
+@media (max-width: 375px) {
+  .titlebar .actions {
+    gap: 4px;
+  }
+  .titlebar .actions .icon {
+    width: 32px;
+  }
+  .titlebar .actions .primary,
+  .titlebar .actions .secondary {
+    font-size: 13px;
+    padding: 0 10px;
+  }
+  .titlebar .actions .secondary svg {
+    display: none;
+  }
+}
+#day-inspector {
+  scroll-margin-block: 18px;
+}
+.week-strip .bars i {
+  min-width: 1px;
+}
+.matrix .cell:focus-visible {
+  outline: 2px solid var(--text);
+}
+@media (max-width: 410px) {
+  .week-strip .bars {
+    gap: 0;
+  }
+  .bars i {
+    border-right: 1px solid var(--panel);
+  }
+  .day-label .overline {
+    font-size: 9px;
+  }
+}

@@ -1,214 +1,182 @@
 "use client";
+import "./planner.css";
+import { useRef, useState } from "react";
+import { day, halfHours, localDate, midnight, plusDays, time, weekOf, zone } from "@/lib/schedule";
+import { Modal, Problem, Loading } from "@/components/ui";
+import { getTeamAvailability, updateTeamAvailability } from "@/lib/api/endpoints";
+import { useRequest, useAction } from "@/hooks/use-request";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import type { Team, TeamAvailability } from "@/types/domain";
 
-import type { ReactNode } from "react";
-import { useMemo, useState } from "react";
-import type { AvailabilitySlot } from "@/types/domain";
-
-export type CalendarEvent = {
-  id: number;
-  startsAt: string;
-  title: string;
-  subtitle?: string;
-  status?: string;
-};
-
-type AvailabilityCalendarProps = {
-  date: Date;
-  availabilitySlots: AvailabilitySlot[];
-  selectedSlots: Set<string>;
-  events: CalendarEvent[];
-  disabled?: boolean;
-  onSlotChange: (slot: string, selected: boolean) => void;
-  renderEventActions?: (event: CalendarEvent) => ReactNode;
-};
-
-const START_HOUR = 8;
-const END_HOUR = 24;
-const STEP_MINUTES = 30;
-
-function getSlotIso(date: Date, totalMinutes: number) {
-  const slot = new Date(date);
-  slot.setHours(Math.floor(totalMinutes / 60), totalMinutes % 60, 0, 0);
-  return slot.toISOString();
+// The API counts UTC days. During the autumn clock change, fetch one
+// extra day, then write only the displayed local week.
+export function readWeek(teamId: number, start: Date) {
+  const days = Math.ceil((+plusDays(start, 7) - +start) / 86400000);
+  return getTeamAvailability(teamId, start.toISOString(), days);
 }
-
-function formatTime(totalMinutes: number) {
-  const date = new Date();
-  date.setHours(Math.floor(totalMinutes / 60), totalMinutes % 60, 0, 0);
-  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-}
-
-function getTimeKey(iso: string) {
-  const date = new Date(iso);
-  return `${date.getHours()}:${date.getMinutes()}`;
-}
-
-function getTimeKeyFromMinutes(totalMinutes: number) {
-  return `${Math.floor(totalMinutes / 60)}:${totalMinutes % 60}`;
-}
-
-function getDensityClass(slot?: AvailabilitySlot) {
-  if (!slot) {
-    return "bg-white";
-  }
-
-  if (slot.allAvailable) {
-    return "bg-emerald-700 text-white";
-  }
-
-  const ratio = slot.memberCount > 0 ? slot.availableCount / slot.memberCount : 0;
-  if (ratio >= 0.66) {
-    return "bg-emerald-100 text-emerald-950";
-  }
-  if (ratio > 0) {
-    return "bg-emerald-50 text-emerald-900";
-  }
-
-  return "bg-white";
-}
-
-export function AvailabilityCalendar({
+export function AvailabilityEditor({
+  team,
   date,
-  availabilitySlots,
-  selectedSlots,
-  events,
-  disabled = false,
-  onSlotChange,
-  renderEventActions,
-}: AvailabilityCalendarProps) {
-  const [paintMode, setPaintMode] = useState<"add" | "remove" | null>(null);
-
-  const timeSlots = useMemo(
-    () =>
-      Array.from(
-        { length: ((END_HOUR - START_HOUR) * 60) / STEP_MINUTES },
-        (_, index) => START_HOUR * 60 + index * STEP_MINUTES,
-      ),
-    [],
+  close,
+  saved,
+}: {
+  team: Team;
+  date: Date;
+  close: () => void;
+  saved: () => void;
+}) {
+  const start = midnight(date);
+  const result = useRequest(team.id + localDate(start), () => readWeek(team.id, start));
+  return result.data ? (
+    <Editor start={start} team={team} data={result.data} close={close} saved={saved} />
+  ) : (
+    <Modal title="My availability" close={close}>
+      {result.loading ? <Loading /> : <Problem text={result.error} retry={result.refresh} />}
+    </Modal>
   );
-
-  const availabilityByTime = useMemo(() => {
-    const map = new Map<string, AvailabilitySlot>();
-    for (const slot of availabilitySlots) {
-      map.set(getTimeKey(slot.startsAt), slot);
-    }
-    return map;
-  }, [availabilitySlots]);
-
-  const eventsByTime = useMemo(() => {
-    const map = new Map<string, CalendarEvent[]>();
-    for (const event of events) {
-      const key = getTimeKey(event.startsAt);
-      const list = map.get(key) ?? [];
-      list.push(event);
-      map.set(key, list);
-    }
-    return map;
-  }, [events]);
-
-  function paintSlot(slot: string, selected: boolean) {
-    if (disabled) {
-      return;
-    }
-    onSlotChange(slot, selected);
+}
+function Editor({
+  team,
+  data,
+  start,
+  close,
+  saved,
+}: {
+  team: Team;
+  data: TeamAvailability;
+  start: Date;
+  close: () => void;
+  saved: () => void;
+}) {
+  const days = weekOf(start);
+  const end = plusDays(start, 7).toISOString();
+  const original = data.mine.filter((s) => s < end);
+  const [mine, set] = useState(() => new Set(original));
+  const [period, change] = useState(2);
+  const { run, busy, error } = useAction();
+  const painting = useRef<boolean | null>(null),
+    mouse = useRef(false);
+  const last = useRef<string | null>(null);
+  const dirty = mine.size !== original.length || original.some((s) => !mine.has(s));
+  useUnsavedChanges(dirty && !busy);
+  function paint(slot: string, add: boolean) {
+    if (busy) return;
+    const from = last.current;
+    last.current = slot;
+    const range =
+      from && localDate(from) === localDate(slot)
+        ? halfHours(new Date(slot)).filter(
+            (s) => (s >= from && s <= slot) || (s >= slot && s <= from),
+          )
+        : [slot];
+    set((prev) => {
+      const next = new Set(prev);
+      for (const s of range) {
+        if (add) next.add(s);
+        else next.delete(s);
+      }
+      return next;
+    });
   }
-
-  function beginPaint(slot: string) {
-    const nextMode = selectedSlots.has(slot) ? "remove" : "add";
-    setPaintMode(nextMode);
-    paintSlot(slot, nextMode === "add");
-  }
-
-  function continuePaint(slot: string) {
-    if (!paintMode) {
-      return;
-    }
-    paintSlot(slot, paintMode === "add");
-  }
-
+  const times = days.map((d) =>
+    halfHours(d).filter((s) => Math.floor(new Date(s).getHours() / 8) === period),
+  );
+  const count = new Map(data.slots.map((s) => [s.startsAt, s.availableCount]));
   return (
-    <div
-      className="overflow-hidden rounded-md border border-[var(--border)] bg-white"
-      onPointerLeave={() => setPaintMode(null)}
-      onPointerUp={() => setPaintMode(null)}
+    <Modal
+      title="My availability"
+      wide
+      close={() => {
+        if (!busy && (!dirty || confirm("Discard your availability changes?"))) close();
+      }}
     >
-      <div className="grid grid-cols-[88px_minmax(0,1fr)] border-b border-[var(--border)] bg-[var(--panel-muted)]">
-        <div className="border-r border-[var(--border)] px-3 py-2 text-xs font-bold uppercase text-[var(--muted)]">
-          Time
+      <div className="stack">
+        <div className="between">
+          <p>
+            <b>{team.name}</b> · {zone()}
+          </p>
+          <div className="tabs">
+            {["00 – 08", "08 – 16", "16 – 24"].map((p, i) => (
+              <button key={i} aria-pressed={period === i} onClick={() => change(i)}>
+                {p}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="px-3 py-2 text-xs font-bold uppercase text-[var(--muted)]">
-          Availability and scrims
-        </div>
-      </div>
-
-      <div className="max-h-[70vh] overflow-auto">
-        {timeSlots.map((totalMinutes) => {
-          const slotIso = getSlotIso(date, totalMinutes);
-          const availability = availabilityByTime.get(getTimeKeyFromMinutes(totalMinutes));
-          const slotEvents = eventsByTime.get(getTimeKeyFromMinutes(totalMinutes)) ?? [];
-          const isSelected = selectedSlots.has(slotIso);
-
-          return (
-            <div
-              key={slotIso}
-              className="grid min-h-16 grid-cols-[88px_minmax(0,1fr)] border-b border-[var(--border)] last:border-b-0"
-            >
-              <div className="sticky left-0 border-r border-[var(--border)] bg-white px-3 py-3 text-xs font-bold text-[var(--muted)]">
-                {formatTime(totalMinutes)}
-              </div>
-              <div className="p-2">
-                <button
-                  type="button"
-                  disabled={disabled}
-                  className={`min-h-11 w-full rounded-md border px-3 py-2 text-left text-sm transition ${getDensityClass(availability)} ${
-                    isSelected
-                      ? "border-[var(--foreground)] ring-2 ring-[var(--foreground)] ring-offset-1"
-                      : "border-transparent"
-                  }`}
-                  onPointerDown={(event) => {
-                    event.preventDefault();
-                    beginPaint(slotIso);
-                  }}
-                  onPointerEnter={() => continuePaint(slotIso)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      paintSlot(slotIso, !isSelected);
+        <p className="muted">Tap or drag to mark half hours. Counts include you when selected.</p>
+        <div
+          className="painter"
+          onPointerLeave={() => {
+            painting.current = null;
+          }}
+          onPointerUp={() => {
+            painting.current = null;
+          }}
+        >
+          {days.map((d, i) => (
+            <div key={i}>
+              <b>{day(d.toISOString())}</b>
+              {times[i].map((s) => {
+                const selected = mine.has(s),
+                  n = (count.get(s) ?? 0) + Number(selected) - Number(original.includes(s));
+                return (
+                  <button
+                    key={s}
+                    disabled={busy}
+                    aria-label={
+                      time(s) + " " + (n || "–") + " available, " + day(s) + " " + zone(s)
                     }
-                  }}
-                >
-                  {availability
-                    ? `${availability.availableCount}/${availability.memberCount} available`
-                    : "No availability marked"}
-                </button>
-
-                {slotEvents.length > 0 ? (
-                  <div className="mt-2 grid gap-2">
-                    {slotEvents.map((event) => (
-                      <div
-                        key={event.id}
-                        className="rounded-md border border-teal-200 bg-teal-50 px-3 py-2"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <p className="text-sm font-bold text-teal-950">{event.title}</p>
-                            <p className="text-xs capitalize text-teal-800">
-                              {[event.subtitle, event.status].filter(Boolean).join(" - ")}
-                            </p>
-                          </div>
-                          {renderEventActions ? (
-                            <div className="flex flex-wrap gap-2">{renderEventActions(event)}</div>
-                          ) : null}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
+                    aria-pressed={selected}
+                    onPointerDown={(e) => {
+                      last.current = null;
+                      mouse.current = e.pointerType === "mouse";
+                      if (mouse.current && e.button === 0) {
+                        painting.current = !selected;
+                        paint(s, !selected);
+                      }
+                    }}
+                    onPointerEnter={(e) => {
+                      if (e.buttons === 1 && painting.current !== null) paint(s, painting.current);
+                    }}
+                    onClick={(e) => {
+                      if (e.detail === 0 || !mouse.current) {
+                        last.current = null;
+                        paint(s, !selected);
+                      }
+                    }}
+                  >
+                    {time(s)}
+                    {times[i].length > 16 ? " " + zone(s) : ""} <span>{n || "–"}</span>
+                  </button>
+                );
+              })}
             </div>
-          );
-        })}
+          ))}
+        </div>
+        <Problem text={error} />
+        <div className="between">
+          <button className="link" disabled={!dirty || busy} onClick={() => set(new Set(original))}>
+            Reset changes
+          </button>
+          <button
+            className="primary"
+            disabled={!dirty || busy}
+            onClick={() =>
+              run(
+                () =>
+                  updateTeamAvailability(team.id, {
+                    windowStart: start.toISOString(),
+                    windowEnd: end,
+                    slots: [...mine],
+                  }),
+                saved,
+              )
+            }
+          >
+            {busy ? "Saving…" : "Save availability"}
+          </button>
+        </div>
       </div>
-    </div>
+    </Modal>
   );
 }

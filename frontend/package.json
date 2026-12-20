@@ -9,6 +9,10 @@
     "start": "next start --port 3001"
   },
   "dependencies": {
+    "@fontsource-variable/public-sans": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "lucide-react": "^1.94.0",
     "next": "15.5.4",
     "react": "19.1.0",
     "react-dom": "19.1.0",

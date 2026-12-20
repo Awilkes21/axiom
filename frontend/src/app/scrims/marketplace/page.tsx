@@ -1,529 +1,419 @@
 "use client";
-
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { AsyncState } from "@/components/feedback/async-state";
-import { FormToast } from "@/components/feedback/form-toast";
-import { PageShell } from "@/components/layout/page-shell";
-import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { Plus, MessageSquare, ChevronRight } from "lucide-react";
+import { useWorkspace } from "@/components/layout/page-shell";
+import { Loading, Problem, Empty, Title, Status, Monogram } from "@/components/ui";
+import { ScrimForm } from "@/components/calendar/scrim-form";
+import { useAction, useRequest } from "@/hooks/use-request";
+import { useRealtimeEvents } from "@/hooks/use-realtime-events";
 import {
   applyToScrimPost,
-  createScrimPost,
   decideScrimApplication,
-  getMyTeams,
+  getTeamDetails,
+  getTeamAvailability,
+  getUpcomingScrims,
+  listScrimPosts,
   listMyScrimApplications,
   listScrimPostApplications,
-  listScrimPosts,
 } from "@/lib/api/endpoints";
-import { getLocalTimezoneLabel, toUtcIsoFromLocalInput } from "@/lib/forms/datetime";
-import type { ScrimApplication, ScrimPost, Team } from "@/types/domain";
+import { day, localDate, manages, midnight, time, zone } from "@/lib/schedule";
+import type { ScrimPost, Team, ScrimApplication } from "@/types/domain";
+import "./market.css";
 
-type ApplicationsByPost = Record<number, ScrimApplication[]>;
-type MessageByPost = Record<number, string>;
-type RequestStatusByPost = Record<number, ScrimApplication["status"]>;
-
-function isThirtyMinuteLocalInput(value: string) {
-  const match = value.match(/T\d{2}:(\d{2})$/);
-  return match ? match[1] === "00" || match[1] === "30" : false;
-}
-
-export default function ScrimMarketplacePage() {
-  const [loading, setLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [selectedTitleId, setSelectedTitleId] = useState<number | null>(null);
-  const [myTeams, setMyTeams] = useState<Team[]>([]);
-  const [openPosts, setOpenPosts] = useState<ScrimPost[]>([]);
-  const [myHostPosts, setMyHostPosts] = useState<ScrimPost[]>([]);
-  const [selectedApplyTeamId, setSelectedApplyTeamId] = useState<number | null>(null);
-  const [selectedHostTeamId, setSelectedHostTeamId] = useState<number | null>(null);
-  const [applicationMessageByPost, setApplicationMessageByPost] = useState<MessageByPost>({});
-  const [applicationsByPost, setApplicationsByPost] = useState<ApplicationsByPost>({});
-  const [requestStatusByPost, setRequestStatusByPost] = useState<RequestStatusByPost>({});
-  const [createHostTeamId, setCreateHostTeamId] = useState<number | null>(null);
-  const [createStartsAt, setCreateStartsAt] = useState("");
-  const [createNotes, setCreateNotes] = useState("");
-  const [posting, setPosting] = useState(false);
-  const [applyingPostId, setApplyingPostId] = useState<number | null>(null);
-  const [decidingApplicationId, setDecidingApplicationId] = useState<number | null>(null);
-  const [requestedPostIds, setRequestedPostIds] = useState<Set<number>>(() => new Set());
-  const [createFieldErrors, setCreateFieldErrors] = useState<{
-    hostTeamId?: string;
-    startsAt?: string;
-    notes?: string;
-  }>({});
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [toastError, setToastError] = useState<string | null>(null);
-  const [filterText, setFilterText] = useState("");
-
-  useUnsavedChanges(Boolean(createStartsAt || createNotes) && !posting);
-
-  const loadOpenPosts = useCallback(async (titleId: number | null) => {
-    const postsResponse = await listScrimPosts({
-      status: "open",
-      titleId: titleId ?? undefined,
-    });
-    if (postsResponse.error) {
-      setErrorMessage(postsResponse.error.message);
-      return;
-    }
-    setOpenPosts(postsResponse.data?.posts ?? []);
-  }, []);
-
-  const loadMyHostPosts = useCallback(async (hostTeamId: number) => {
-    const postsResponse = await listScrimPosts({ hostTeamId, status: "open" });
-    if (postsResponse.error) {
-      setErrorMessage(postsResponse.error.message);
-      return;
-    }
-    setMyHostPosts(postsResponse.data?.posts ?? []);
-  }, []);
-
-  const loadMyApplications = useCallback(async () => {
-    const response = await listMyScrimApplications();
-    if (response.error) {
-      setErrorMessage(response.error.message);
-      return;
-    }
-
-    const next: RequestStatusByPost = {};
-    for (const application of response.data?.applications ?? []) {
-      next[application.scrimPostId] = application.status;
-    }
-    setRequestStatusByPost(next);
-  }, []);
-
-  useEffect(() => {
-    let mounted = true;
-
-    async function load() {
-      const titleIdValue =
-        typeof window !== "undefined"
-          ? new URLSearchParams(window.location.search).get("titleId")
-          : null;
-      const parsedTitleId = titleIdValue ? Number(titleIdValue) : null;
-      const gameTitleId =
-        parsedTitleId !== null && Number.isInteger(parsedTitleId) ? parsedTitleId : null;
-      setSelectedTitleId(gameTitleId);
-
-      const teamsResponse = await getMyTeams();
-      if (!mounted) {
-        return;
-      }
-
-      if (teamsResponse.error) {
-        setErrorMessage(teamsResponse.error.message);
-        setLoading(false);
-        return;
-      }
-
-      const allTeams = teamsResponse.data?.teams ?? [];
-      const teams =
-        gameTitleId === null ? allTeams : allTeams.filter((team) => team.titleId === gameTitleId);
-      setMyTeams(teams);
-      if (teams.length > 0) {
-        setSelectedApplyTeamId(teams[0].id);
-        setSelectedHostTeamId(teams[0].id);
-        setCreateHostTeamId(teams[0].id);
-      }
-
-      await loadOpenPosts(gameTitleId);
-      await loadMyApplications();
-      if (teams.length > 0) {
-        await loadMyHostPosts(teams[0].id);
-      }
-      setLoading(false);
-    }
-
-    void load();
-
-    return () => {
-      mounted = false;
-    };
-  }, [loadMyApplications, loadMyHostPosts, loadOpenPosts]);
-
-  const filteredOpenPosts = useMemo(() => {
-    const term = filterText.trim().toLowerCase();
-    const myTeamIds = new Set(myTeams.map((team) => team.id));
-    const visiblePosts = openPosts.filter((post) => !myTeamIds.has(post.hostTeamId));
-
-    if (!term) {
-      return visiblePosts;
-    }
-
-    return visiblePosts.filter((post) => {
-      const haystack = `${post.hostTeamName} ${post.titleName} ${post.notes ?? ""}`.toLowerCase();
-      return haystack.includes(term);
-    });
-  }, [filterText, myTeams, openPosts]);
-
-  async function onCreatePost(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setCreateFieldErrors({});
-    setToastMessage(null);
-    setToastError(null);
-
-    if (!createHostTeamId || !createStartsAt) {
-      setCreateFieldErrors({
-        hostTeamId: !createHostTeamId ? "Host team is required." : undefined,
-        startsAt: !createStartsAt ? "Start time is required." : undefined,
-      });
-      return;
-    }
-
-    if (createNotes.length > 500) {
-      setCreateFieldErrors({ notes: "Notes must be 500 characters or less." });
-      return;
-    }
-
-    if (!isThirtyMinuteLocalInput(createStartsAt)) {
-      setCreateFieldErrors({ startsAt: "Choose a start time on the hour or half-hour." });
-      return;
-    }
-
-    const startsAtIso = toUtcIsoFromLocalInput(createStartsAt);
-    if (!startsAtIso) {
-      setCreateFieldErrors({
-        startsAt: !startsAtIso ? "Start time is invalid." : undefined,
-      });
-      return;
-    }
-
-    const endsAtIso = new Date(new Date(startsAtIso).getTime() + 2 * 60 * 60 * 1000).toISOString();
-
-    setPosting(true);
-    const response = await createScrimPost(createHostTeamId, startsAtIso, endsAtIso, createNotes);
-    setPosting(false);
-    if (response.error) {
-      setToastError(response.error.message);
-      return;
-    }
-
-    setToastMessage("LFS posted.");
-    setCreateNotes("");
-    setCreateStartsAt("");
-    await loadOpenPosts(selectedTitleId);
-    if (selectedHostTeamId) {
-      await loadMyHostPosts(selectedHostTeamId);
-    }
-  }
-
-  async function onApply(postId: number) {
-    setToastMessage(null);
-    setToastError(null);
-
-    if (!selectedApplyTeamId) {
-      setToastError("Select a team to apply with.");
-      return;
-    }
-
-    setApplyingPostId(postId);
-    const response = await applyToScrimPost(
-      postId,
-      selectedApplyTeamId,
-      applicationMessageByPost[postId] ?? "",
-    );
-    setApplyingPostId(null);
-    if (response.error) {
-      setToastError(response.error.message);
-      return;
-    }
-
-    setToastMessage("Scrim request submitted.");
-    setRequestedPostIds((prev) => new Set(prev).add(postId));
-    setRequestStatusByPost((prev) => ({
-      ...prev,
-      [postId]: response.data?.application.status ?? "pending",
-    }));
-    setApplicationMessageByPost((prev) => ({ ...prev, [postId]: "" }));
-  }
-
-  async function onLoadApplications(postId: number) {
-    setErrorMessage(null);
-
-    const response = await listScrimPostApplications(postId);
-    if (response.error) {
-      setErrorMessage(response.error.message);
-      return;
-    }
-
-    setApplicationsByPost((prev) => ({
-      ...prev,
-      [postId]: response.data?.applications ?? [],
-    }));
-  }
-
-  async function onDecideApplication(
-    postId: number,
-    applicationId: number,
-    decision: "accepted" | "rejected",
-  ) {
-    setToastMessage(null);
-    setToastError(null);
-
-    setDecidingApplicationId(applicationId);
-    const response = await decideScrimApplication(applicationId, decision);
-    setDecidingApplicationId(null);
-    if (response.error) {
-      setToastError(response.error.message);
-      return;
-    }
-
-    setToastMessage(decision === "accepted" ? "Application accepted." : "Application rejected.");
-    await onLoadApplications(postId);
-    await loadOpenPosts(selectedTitleId);
-    if (selectedHostTeamId) {
-      await loadMyHostPosts(selectedHostTeamId);
-    }
-  }
-
+export default function Marketplace() {
+  const { team, game } = useWorkspace();
+  const params = useSearchParams();
   return (
-    <PageShell
-      title="Marketplace"
-      eyebrow="Scrims"
-      actions={<Link className="btn-secondary" href="/scrims">Calendar</Link>}
-    >
-      <FormToast message={toastMessage} tone="success" onClose={() => setToastMessage(null)} />
-      <FormToast message={toastError} tone="error" onClose={() => setToastError(null)} />
-
-      <AsyncState loading={loading} errorMessage={errorMessage} hasData={true}>
-        <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
-          <div className="grid gap-5">
-        <section className="app-card px-5 py-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="section-title">Available Requests</h2>
-            {selectedTitleId !== null ? <span className="status-pill">Filtered</span> : null}
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <input
-              className="app-input max-w-sm"
-              placeholder="Filter by team, title, notes"
-              value={filterText}
-              onChange={(event) => setFilterText(event.target.value)}
-            />
-            <select
-              className="app-input max-w-sm"
-              value={selectedApplyTeamId ?? ""}
-              onChange={(event) => setSelectedApplyTeamId(Number(event.target.value))}
-            >
-              {myTeams.map((team) => (
-                <option key={team.id} value={team.id}>
-                  Apply as: {team.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="mt-4 space-y-3">
-            {filteredOpenPosts.map((post) => {
-              const requestStatus = requestStatusByPost[post.id];
-              const hasSubmittedRequest = Boolean(requestStatus) || requestedPostIds.has(post.id);
-
-              return (
-                <div key={post.id} className="rounded-md border border-[var(--border)] bg-white p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="font-bold text-[var(--foreground)]">{post.hostTeamName}</p>
-                      <p className="mt-1 text-sm text-[var(--muted)]">{post.titleName} | {new Date(post.startsAt).toLocaleString()}</p>
-                    </div>
-                    {hasSubmittedRequest ? <span className="status-pill">Request {requestStatus ?? "submitted"}</span> : null}
-                  </div>
-                  {post.notes ? <p className="mt-3 text-sm text-slate-700">{post.notes}</p> : null}
-
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <input
-                      className="app-input max-w-sm"
-                      placeholder="Optional message"
-                      value={applicationMessageByPost[post.id] ?? ""}
-                      onChange={(event) =>
-                        setApplicationMessageByPost((prev) => ({
-                          ...prev,
-                          [post.id]: event.target.value,
-                        }))
-                      }
-                    />
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      disabled={applyingPostId === post.id || hasSubmittedRequest}
-                      onClick={() => void onApply(post.id)}
-                    >
-                      {hasSubmittedRequest
-                        ? "Request sent"
-                        : applyingPostId === post.id
-                          ? "Requesting..."
-                          : "Request"}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-            {filteredOpenPosts.length === 0 ? (
-              <p className="text-sm text-slate-600">No open scrim requests match this filter.</p>
-            ) : null}
-          </div>
-        </section>
-
-        <section className="app-card px-5 py-5">
-          <h2 className="section-title">My Posted Requests</h2>
-          <div className="mt-3">
-            <select
-              className="app-input max-w-sm"
-              value={selectedHostTeamId ?? ""}
-              onChange={async (event) => {
-                const nextId = Number(event.target.value);
-                setSelectedHostTeamId(nextId);
-                await loadMyHostPosts(nextId);
+    <Market
+      key={(team?.id ?? "none") + ":" + (game?.id ?? "all") + ":" + params.toString()}
+      team={team}
+    />
+  );
+}
+function Market({ team }: { team?: Team }) {
+  const { user, game, teams, notify } = useWorkspace();
+  const params = useSearchParams();
+  const [tab, show] = useState(
+    params.get("view") === "host"
+      ? "My postings"
+      : params.get("view") === "sent"
+        ? "Applied"
+        : "Open scrims",
+  );
+  const [create, open] = useState(false),
+    [id, select] = useState(0),
+    [q, search] = useState(""),
+    [only, filter] = useState(false);
+  const d = params.get("date") ?? "";
+  const [date, pick] = useState(
+    /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d)) ? d : "",
+  );
+  const details = useRequest(team ? String(team.id) : null, () => getTeamDetails(team!.id));
+  const manager = manages(details.data?.members.find((m) => m.accountId === user?.id)?.role);
+  const posts = useRequest("open:" + game?.id, () => listScrimPosts({ titleId: game?.id }));
+  const applications = useRequest(manager ? "sent" : null, listMyScrimApplications);
+  const feed = useRequest(team ? "schedule" : null, () => getUpcomingScrims(team!.id));
+  const hours = useRequest(team ? "hours:" + date : null, () =>
+    getTeamAvailability(
+      team!.id,
+      (date && Number.isFinite(Date.parse(date))
+        ? midnight(date + "T00:00")
+        : midnight()
+      ).toISOString(),
+      14,
+    ),
+  );
+  const matches = feed.data?.scrims ?? [];
+  const mine = manager && tab === "My postings";
+  const sent = manager && tab === "Applied";
+  function applied(p: ScrimPost) {
+    return applications.data?.applications.find(
+      (a) => a.scrimPostId === p.id && a.requestingTeamId === team?.id,
+    );
+  }
+  function coverage(p: ScrimPost) {
+    return hours.data?.slots.find((s) => s.startsAt === p.startsAt);
+  }
+  function refresh() {
+    posts.refresh();
+    applications.refresh();
+    feed.refresh();
+  }
+  useRealtimeEvents((e) => {
+    if (e.type === "message:created" || e.type.startsWith("scrim:")) refresh();
+  });
+  const list = (posts.data?.posts ?? [])
+    .filter((p) => {
+      if (mine) return p.hostTeamId === team?.id && Date.parse(p.startsAt) > Date.now();
+      if (teams.some((t) => p.hostTeamId === t.id) || Date.parse(p.startsAt) < Date.now())
+        return false;
+      if (sent && !applied(p)) return false;
+      return (
+        (!date || date === localDate(p.startsAt)) &&
+        (!only || coverage(p)?.allAvailable) &&
+        [p.hostTeamName, p.notes, p.titleName]
+          .join(" ")
+          .toLowerCase()
+          .includes(q.trim().toLowerCase())
+      );
+    })
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const selected = list.find((p) => p.id === id) ?? list[0];
+  const clash =
+    selected &&
+    matches.find(
+      (m) =>
+        m.status !== "canceled" &&
+        m.scheduledAt >= selected.startsAt &&
+        m.scheduledAt < selected.endsAt,
+    );
+  const loading =
+    posts.loading || details.loading || applications.loading || (only && hours.loading);
+  return (
+    <>
+      <Title
+        title="Find scrims"
+        hint={(team ? team.name + " / " : "") + (game?.name ?? "All games")}
+      >
+        {manager && (
+          <button className="primary" onClick={() => open(true)}>
+            <Plus />
+            Post opening
+          </button>
+        )}
+      </Title>
+      <div className="stack">
+        <div className="tabs">
+          {(manager ? ["Open scrims", "Applied", "My postings"] : ["Open scrims"]).map((t) => (
+            <button
+              key={t}
+              aria-pressed={manager ? tab === t : t === "Open scrims"}
+              onClick={() => {
+                show(t);
+                select(0);
               }}
             >
-              {myTeams.map((team) => (
-                <option key={team.id} value={team.id}>
-                  Host team: {team.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="mt-4 space-y-3">
-            {myHostPosts.map((post) => (
-              <div key={post.id} className="rounded-md border border-[var(--border)] bg-white p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-sm font-bold text-slate-900">
-                    {new Date(post.startsAt).toLocaleString()}
-                  </p>
-                  <button
-                    type="button"
-                    className="btn-secondary px-3 py-2 text-sm"
-                    onClick={() => void onLoadApplications(post.id)}
-                  >
-                    Applications
-                  </button>
-                </div>
-
-                {(applicationsByPost[post.id] ?? []).length > 0 ? (
-                  <ul className="mt-3 space-y-2">
-                    {applicationsByPost[post.id].map((application) => (
-                      <li key={application.id} className="rounded-md border border-[var(--border)] bg-[var(--panel-muted)] p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-sm font-bold text-slate-900">{application.requestingTeamName}</p>
-                          <span className="status-pill">{application.status}</span>
-                        </div>
-                        {application.message ? (
-                          <p className="mt-2 text-sm text-slate-700">{application.message}</p>
-                        ) : null}
-                        {application.status === "pending" ? (
-                          <div className="mt-3 flex gap-2">
-                            <button
-                              type="button"
-                              className="btn-primary px-3 py-2 text-sm"
-                              disabled={decidingApplicationId === application.id}
-                              onClick={() => {
-                                if (window.confirm("Accept this scrim application?")) {
-                                  void onDecideApplication(post.id, application.id, "accepted");
-                                }
-                              }}
-                            >
-                              {decidingApplicationId === application.id ? "Saving..." : "Accept"}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-danger"
-                              disabled={decidingApplicationId === application.id}
-                              onClick={() => {
-                                if (window.confirm("Reject this scrim application?")) {
-                                  void onDecideApplication(post.id, application.id, "rejected");
-                                }
-                              }}
-                            >
-                              {decidingApplicationId === application.id ? "Saving..." : "Reject"}
-                            </button>
-                          </div>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
-            ))}
-            {myHostPosts.length === 0 ? (
-              <p className="text-sm text-slate-600">No open posts for this host team.</p>
-            ) : null}
-          </div>
-        </section>
-          </div>
-
-        <section className="app-card px-5 py-5">
-          <h2 className="section-title">Post Opening</h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Local time: {getLocalTimezoneLabel()}
-          </p>
-          <form className="mt-3 grid gap-3" onSubmit={onCreatePost}>
-            <label className="text-sm text-slate-700">
-              Host Team
-              <select
-                className="app-input mt-1"
-                value={createHostTeamId ?? ""}
-                onChange={(event) => setCreateHostTeamId(Number(event.target.value))}
-                aria-invalid={Boolean(createFieldErrors.hostTeamId)}
-                aria-describedby={createFieldErrors.hostTeamId ? "marketplace-host-team-error" : undefined}
-              >
-                {myTeams.map((team) => (
-                  <option key={team.id} value={team.id}>
-                    {team.name}
-                  </option>
-                ))}
-              </select>
-              {createFieldErrors.hostTeamId ? (
-                <p id="marketplace-host-team-error" className="mt-1 text-xs text-red-700">
-                  {createFieldErrors.hostTeamId}
-                </p>
-              ) : null}
-            </label>
-            <label className="text-sm text-slate-700">
-              Starts At
-              <input
-                className="app-input mt-1"
-                type="datetime-local"
-                step={1800}
-                value={createStartsAt}
-                onChange={(event) => setCreateStartsAt(event.target.value)}
-                aria-invalid={Boolean(createFieldErrors.startsAt)}
-                aria-describedby={createFieldErrors.startsAt ? "marketplace-starts-at-error" : undefined}
-              />
-              {createFieldErrors.startsAt ? (
-                <p id="marketplace-starts-at-error" className="mt-1 text-xs text-red-700">
-                  {createFieldErrors.startsAt}
-                </p>
-              ) : null}
-            </label>
-            <label className="text-sm text-slate-700">
-              Notes
-              <input
-                className="app-input mt-1"
-                value={createNotes}
-                onChange={(event) => setCreateNotes(event.target.value)}
-                placeholder="Map pool, rules, contact, etc."
-                aria-invalid={Boolean(createFieldErrors.notes)}
-                aria-describedby={createFieldErrors.notes ? "marketplace-notes-error" : undefined}
-              />
-              {createFieldErrors.notes ? (
-                <p id="marketplace-notes-error" className="mt-1 text-xs text-red-700">
-                  {createFieldErrors.notes}
-                </p>
-              ) : null}
-            </label>
-            <div>
-              <button
-                type="submit"
-                disabled={posting}
-                className="btn-primary"
-              >
-                {posting ? "Posting..." : "Post LFS"}
-              </button>
-            </div>
-          </form>
-        </section>
+              {t}
+            </button>
+          ))}
         </div>
-      </AsyncState>
-    </PageShell>
+        {!mine && (
+          <div className="filters">
+            <input
+              type="search"
+              placeholder="Search team or notes"
+              value={q}
+              onChange={(e) => search(e.target.value)}
+              aria-label="Search team or notes"
+            />
+            <input
+              type="date"
+              aria-label="Filter by date"
+              value={date}
+              onChange={(e) => pick(e.target.value)}
+            />
+            {team && (
+              <label className="check">
+                <input type="checkbox" checked={only} onChange={(e) => filter(e.target.checked)} />
+                Full roster at start
+              </label>
+            )}
+            {(q || date || only) && (
+              <button
+                className="link"
+                onClick={() => {
+                  pick("");
+                  search("");
+                  filter(false);
+                }}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        )}
+        <Problem
+          text={posts.error || applications.error || details.error || hours.error || feed.error}
+          retry={() => {
+            refresh();
+            details.refresh();
+            hours.refresh();
+          }}
+        />
+        {only && !date && (
+          <small>Checking the next 14 days. Choose a date for later openings.</small>
+        )}
+        {!team && (
+          <Empty href={game ? "/games/" + game.slug : "/"} action="Create a team">
+            Join a team to request scrims.
+          </Empty>
+        )}
+        {posts.error ? null : loading ? (
+          <Loading />
+        ) : !selected ? (
+          <Empty>
+            {mine
+              ? "No open postings for this team."
+              : sent
+                ? "No applications on matching open scrims."
+                : "No openings match these filters."}
+          </Empty>
+        ) : (
+          <div className="columns market">
+            <div>
+              <div className="listing overline">
+                <span>Start · {zone()}</span>
+                <span>{mine ? "Posting" : "Opponent"}</span>
+                <span>Available</span>
+                <span>Notes</span>
+              </div>
+              {list.map((p) => (
+                <button
+                  key={p.id}
+                  className="listing"
+                  aria-pressed={p === selected}
+                  onClick={() => {
+                    select(p.id);
+                    if (window.innerWidth <= 900)
+                      requestAnimationFrame(() =>
+                        document.getElementById("request")?.scrollIntoView({ block: "start" }),
+                      );
+                  }}
+                >
+                  <span>
+                    <time>{time(p.startsAt)}</time>
+                    <small>{day(p.startsAt)}</small>
+                  </span>
+                  <span>
+                    <b>{p.hostTeamName}</b>
+                    <small>{applied(p)?.status ?? p.titleName}</small>
+                  </span>
+                  <span className="mono">
+                    {hours.data &&
+                    p.startsAt >= hours.data.windowStart &&
+                    p.startsAt < hours.data.windowEnd
+                      ? (coverage(p)?.availableCount ?? 0) +
+                        " / " +
+                        (details.data?.members.length ?? "–")
+                      : "–"}
+                  </span>
+                  <span className="notes">{p.notes || "—"}</span>
+                  <ChevronRight />
+                </button>
+              ))}
+            </div>
+            <aside id="request" className="panel stack" key={selected.id}>
+              <div className="inline">
+                <Monogram name={selected.hostTeamName} />
+                <h2 className="grow">{selected.hostTeamName}</h2>
+              </div>
+              <div>
+                <b>{day(selected.startsAt)}</b>
+                <p className="muted">
+                  {time(selected.startsAt)} – {time(selected.endsAt)} {zone(selected.startsAt)} ·{" "}
+                  {selected.titleName}
+                </p>
+              </div>
+              {selected.notes && <p className="note-body">{selected.notes}</p>}
+              {clash && (
+                <p className="warn">
+                  {clash.opponent.name} is on your calendar at {time(clash.scheduledAt)}.
+                </p>
+              )}
+              {manager && team ? (
+                mine ? (
+                  <Applicants post={selected} refresh={refresh} team={team} />
+                ) : (
+                  <Apply
+                    post={selected}
+                    team={team}
+                    current={applied(selected)}
+                    refresh={refresh}
+                  />
+                )
+              ) : (
+                <p className="muted">Only managers and admins can request scrims.</p>
+              )}
+              {team && !mine && (
+                <Link
+                  className="link"
+                  href={"/messages?teamId=" + team.id + "&to=" + selected.hostTeamId}
+                >
+                  <MessageSquare />
+                  Message host
+                </Link>
+              )}
+            </aside>
+          </div>
+        )}
+      </div>
+      {create && team && (
+        <ScrimForm
+          team={team}
+          initial={date ? midnight(date + "T00:00") : midnight()}
+          matches={matches}
+          close={() => open(false)}
+          done={(d, direct) => {
+            open(false);
+            refresh();
+            if (!direct) show("My postings");
+            notify(direct ? "Invite sent." : "Opening posted for " + day(d) + ".");
+          }}
+        />
+      )}
+    </>
+  );
+}
+function Apply({
+  post,
+  team,
+  current,
+  refresh,
+}: {
+  post: ScrimPost;
+  team: Team;
+  current?: ScrimApplication;
+  refresh: () => void;
+}) {
+  const [message, edit] = useState("");
+  const { notify } = useWorkspace();
+  const { busy, run, error } = useAction();
+  if (current && ["pending", "accepted"].includes(current.status))
+    return <Status value={current.status} label={"Request " + current.status} />;
+  return (
+    <form
+      className="stack rule"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run(
+          () => applyToScrimPost(post.id, team.id, message.trim()),
+          () => {
+            notify("Request sent.");
+            refresh();
+          },
+        );
+      }}
+    >
+      <label>
+        Message to host (optional)
+        <textarea
+          maxLength={500}
+          placeholder="Map or server preferences…"
+          value={message}
+          onChange={(e) => edit(e.target.value)}
+        />
+      </label>
+      <Problem text={error} />
+      <button className="primary" disabled={busy}>
+        {busy ? "Sending…" : "Apply as " + team.name}
+      </button>
+    </form>
+  );
+}
+function Applicants({ post, team, refresh }: { post: ScrimPost; team: Team; refresh: () => void }) {
+  const { notify } = useWorkspace();
+  const list = useRequest(String(post.id), () => listScrimPostApplications(post.id));
+  const { busy, run, error } = useAction();
+  useRealtimeEvents((e) => {
+    if (e.type === "message:created") list.refresh();
+  });
+  return (
+    <div className="stack rule">
+      <h3>Applications</h3>
+      <Problem text={error || list.error} retry={list.refresh} />
+      {list.loading ? (
+        <Loading />
+      ) : !list.data?.applications.length ? (
+        <p className="muted">No applications yet.</p>
+      ) : (
+        list.data.applications.map((a) => (
+          <div className="stack" key={a.id}>
+            <div className="between">
+              <b>{a.requestingTeamName}</b>
+              <Status value={a.status} />
+            </div>
+            <p>{a.message}</p>
+            {a.status === "pending" && (
+              <div className="actions">
+                {(["accepted", "rejected"] as const).map((d) => (
+                  <button
+                    key={d}
+                    disabled={busy}
+                    className={d === "accepted" ? "primary" : "secondary"}
+                    onClick={() => {
+                      if (
+                        confirm(
+                          d === "accepted"
+                            ? "Confirm this scrim and decline other applicants?"
+                            : "Decline this application?",
+                        )
+                      )
+                        void run(
+                          () => decideScrimApplication(a.id, d),
+                          () => {
+                            notify(d === "accepted" ? "Scrim confirmed." : "Application declined.");
+                            refresh();
+                            list.refresh();
+                          },
+                        );
+                    }}
+                  >
+                    {d === "accepted" ? "Accept" : "Decline"}
+                  </button>
+                ))}
+              </div>
+            )}
+            <Link
+              className="link"
+              href={"/messages?teamId=" + team.id + "&to=" + a.requestingTeamId}
+            >
+              Message team
+            </Link>
+          </div>
+        ))
+      )}
+    </div>
   );
 }

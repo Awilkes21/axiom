@@ -1,34 +1,23 @@
+import { Suspense } from "react";
+import { PageShell } from "@/components/layout/page-shell";
+import { Loading } from "@/components/ui";
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import "@fontsource-variable/public-sans/index.css";
+import "@fontsource/barlow-condensed/latin-700.css";
+import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: "Axiom",
-  description: "Frontend scaffolding for the Axiom esports platform",
+  title: "Axiom • Scrim scheduling",
+  description: "Plan practice, find opponents and manage your competitive roster.",
 };
-
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-        suppressHydrationWarning
-      >
-        {children}
+    <html lang="en">
+      <body>
+        <Suspense fallback={<Loading />}>
+          <PageShell>{children}</PageShell>
+        </Suspense>
       </body>
     </html>
   );

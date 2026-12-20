@@ -1,0 +1,139 @@
+.intro {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  align-items: center;
+  gap: 24px;
+  padding: 30px 0 50px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 30px;
+}
+.intro h1 {
+  font: 700 clamp(72px, 7.5vw, 126px)/0.86 var(--display);
+  letter-spacing: -0.032em;
+  text-transform: uppercase;
+}
+.intro p {
+  max-width: 400px;
+  margin: 24px 0;
+  color: #bdc4cb;
+  font-size: 18px;
+  line-height: 1.45;
+}
+.intro span {
+  color: var(--accent);
+}
+.poster {
+  width: 100%;
+}
+.catalog {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 26px;
+  margin-top: 20px;
+}
+.print-tile {
+  height: clamp(112px, 10vw, 166px);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #14191c;
+  position: relative;
+}
+.print-tile b {
+  font: 700 clamp(50px, 5vw, 82px) var(--display);
+  letter-spacing: -0.04em;
+  margin-left: 7%;
+  text-transform: uppercase;
+}
+.print-tile svg {
+  position: absolute;
+  right: 0;
+  width: 58%;
+  height: 100%;
+  transition: transform 0.2s;
+}
+.catalog .between {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.catalog a:hover .print-tile svg {
+  transform: translateX(6px);
+}
+.catalog a:hover h3 {
+  color: var(--accent);
+}
+.catalog h3 {
+  font-size: 19px;
+}
+.game-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 35%);
+  gap: 22px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0 32px;
+  margin-bottom: 32px;
+}
+.game-head h1 {
+  margin: 12px 0 24px;
+}
+@media (max-width: 900px) {
+  .catalog {
+    gap: 18px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .game-head {
+    display: block;
+  }
+  .game-head .print-tile {
+    display: none;
+  }
+  .intro h1 {
+    font-size: 64px;
+  }
+  .intro p {
+    font-size: 16px;
+  }
+}
+@media (max-width: 680px) {
+  .intro {
+    display: block;
+    position: relative;
+    padding-top: 10px;
+    padding-bottom: 26px;
+  }
+  .intro h1 {
+    font-size: clamp(56px, 14vw, 78px);
+  }
+  .intro p {
+    margin: 20px 0;
+    max-width: 290px;
+  }
+  .poster {
+    display: none;
+  }
+  .catalog {
+    gap: 15px 12px;
+  }
+  .print-tile {
+    height: 84px;
+  }
+  .print-tile b {
+    font-size: 32px;
+  }
+  .print-tile svg {
+    width: 52%;
+  }
+  .catalog h3 {
+    font-size: 15px;
+  }
+  .catalog .between {
+    align-items: start;
+  }
+  .catalog .lucide {
+    display: none;
+  }
+}
