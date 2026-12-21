@@ -6,7 +6,8 @@ import { useClock } from "@/components/layout/local-clock";
 import { useAction } from "@/hooks/use-request";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useBackendHealth } from "@/hooks/use-backend-health";
-import { updateCurrentUser, logout } from "@/lib/api/endpoints";
+import { GoogleButton } from "@/components/google-button";
+import { updateCurrentUser, logout, changeGoogleLink } from "@/lib/api/endpoints";
 import { Title, Problem } from "@/components/ui";
 import type { User } from "@/types/domain";
 
@@ -30,13 +31,37 @@ function Settings({ user }: { user: User }) {
   const [currentPassword, confirmWith] = useState("");
   const [password, write] = useState(""),
     [confirmation, retype] = useState("");
-  const { busy, error, run, fail } = useAction();
+  const [linkPassword, setLinkPassword] = useState("");
+  const googleOnly = user.hasPassword === false;
+  const link = useAction();
+  const { busy: saving, error, run, fail } = useAction();
+  const busy = saving || link.busy;
   const changed = fields.filter((k) => values[k] !== (user[k] ?? ""));
   const sensitive = changed.includes("email") || !!password;
   function leave() {
     localStorage.removeItem("axiom.team");
     localStorage.setItem("axiom.sessionChanged", String(Date.now()));
     location.replace("/login");
+  }
+  async function save(credential?: string) {
+    if (password !== confirmation) return fail("Passwords do not match.");
+    if (sensitive && googleOnly && !credential)
+      return fail("Confirm your new password with Google.");
+    const patch = Object.fromEntries(changed.map((k) => [k, values[k].trim()]));
+    return run(
+      () =>
+        updateCurrentUser({
+          ...patch,
+          ...(sensitive ? (googleOnly ? { credential } : { currentPassword }) : {}),
+          ...(password ? { password } : {}),
+        }),
+      ({ user: updated }) => {
+        if (sensitive) return leave();
+        set({ ...values, ...Object.fromEntries(fields.map((k) => [k, updated[k] ?? ""])) });
+        refresh();
+        notify("Profile saved.");
+      },
+    );
   }
   const dirty = !!(changed.length || password || confirmation);
   useUnsavedChanges(dirty && !busy);
@@ -64,27 +89,7 @@ function Settings({ user }: { user: User }) {
           className="stack"
           onSubmit={(e) => {
             e.preventDefault();
-            if (password !== confirmation) return fail("Passwords do not match.");
-            const patch = Object.fromEntries(changed.map((k) => [k, values[k].trim()]));
-            void run(
-              () =>
-                updateCurrentUser({
-                  ...patch,
-                  ...(sensitive ? { currentPassword } : {}),
-                  ...(password ? { password } : {}),
-                }),
-              ({ user: updated }) => {
-                if (sensitive) return leave();
-                set({
-                  ...values,
-                  ...Object.fromEntries(fields.map((k) => [k, updated[k] ?? ""])),
-                });
-                write("");
-                retype("");
-                refresh();
-                notify("Profile saved.");
-              },
-            );
+            void save();
           }}
         >
           <div className="pair">
@@ -94,6 +99,7 @@ function Settings({ user }: { user: User }) {
                 <input
                   type={i === 0 ? "email" : "text"}
                   required={i === 0}
+                  readOnly={i === 0 && googleOnly}
                   autoComplete={["email", "nickname", "off", "off"][i]}
                   maxLength={i > 1 ? 64 : i === 1 ? 50 : 255}
                   placeholder={i === 3 ? deviceZone : undefined}
@@ -113,7 +119,7 @@ function Settings({ user }: { user: User }) {
             />
           </label>
           <details className="rule">
-            <summary>Change password</summary>
+            <summary>{googleOnly ? "Add a password" : "Change password"}</summary>
             <div className="pair">
               <label>
                 New password
@@ -138,7 +144,7 @@ function Settings({ user }: { user: User }) {
               </label>
             </div>
           </details>
-          {sensitive && (
+          {sensitive && !googleOnly && (
             <label>
               Current password
               <input
@@ -152,13 +158,83 @@ function Settings({ user }: { user: User }) {
             </label>
           )}
           <Problem text={error} />
-          <div>
-            <button disabled={!dirty || busy} className="primary">
-              {busy ? "Saving…" : "Save changes"}
-            </button>
-          </div>
+          {googleOnly && password ? (
+            <div className="google-connect stack">
+              <small>
+                Confirm with Google to add your password. This signs you out on all devices.
+              </small>
+              {password === confirmation && password.length >= 15 ? (
+                <GoogleButton purpose="confirm" disabled={busy} onCredential={save} />
+              ) : (
+                <small>Enter matching passwords of at least 15 characters.</small>
+              )}
+            </div>
+          ) : (
+            <div>
+              <button disabled={!dirty || busy} className="primary">
+                {busy ? "Saving…" : "Save changes"}
+              </button>
+            </div>
+          )}
         </form>
         <aside className="panel stack">
+          {(user.googleEnabled || user.googleLinked) && (
+            <div className="stack">
+              <h3>{user.googleLinked ? "Google connected" : "Connect Google"}</h3>
+              {googleOnly ? (
+                <p className="muted">
+                  You sign in with Google. Add a password to change your email or disconnect
+                  Google.
+                </p>
+              ) : (
+                <details>
+                  <summary>
+                    {user.googleLinked ? "Disconnect Google" : "Use Google to sign in"}
+                  </summary>
+                  <div className="stack">
+                    {!user.googleLinked && <p>Choose the Google account for {user.email}.</p>}
+                    <label>
+                      Axiom password
+                      <input
+                        type="password"
+                        autoComplete="current-password"
+                        value={linkPassword}
+                        onChange={(e) => setLinkPassword(e.target.value)}
+                      />
+                    </label>
+                    <small>
+                      This change signs you out on all devices.
+                      {dirty && " Save your profile changes first."}
+                    </small>
+                    {user.googleLinked ? (
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={!linkPassword || dirty || busy}
+                        onClick={() => void link.run(() => changeGoogleLink(linkPassword), leave)}
+                      >
+                        Disconnect Google
+                      </button>
+                    ) : (
+                      linkPassword &&
+                      !dirty && (
+                        <div className="google-connect">
+                          <GoogleButton
+                            purpose="link"
+                            disabled={busy}
+                            onCredential={(credential) =>
+                              link.run(() => changeGoogleLink(linkPassword, credential), leave)
+                            }
+                          />
+                        </div>
+                      )
+                    )}
+                    <Problem text={link.error} />
+                  </div>
+                </details>
+              )}
+            </div>
+          )}
           <div>
             <h3>Local time</h3>
             <p className="muted">Times follow this device’s time zone.</p>

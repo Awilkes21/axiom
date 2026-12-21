@@ -21,6 +21,7 @@ export async function grantRuntimeAccess(client, password) {
       scrim_posts, scrim_applications, application_terms, practice_offers, conversations,
       conversation_messages, discord_connections, discord_jobs, scrim_reviews, scrim_reports
       TO axiom_app;
+    GRANT SELECT, INSERT, DELETE ON google_challenges TO axiom_app;
     GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO axiom_app;
   `);
 }

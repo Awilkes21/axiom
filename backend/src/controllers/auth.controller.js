@@ -54,7 +54,7 @@ export async function loginHandler(req, res) {
     );
     const account = result.rows[0];
     const matches = await bcrypt.compare(password, account?.password_hash ?? dummyHash);
-    if (!matches || !account) return res.status(401).json({ message: "Invalid credentials." });
+    if (!matches || !account?.password_hash) return res.status(401).json({ message: "Invalid credentials." });
     return await respondWithSession(req, res, toUserDto(account), account.password_hash, 200);
   } catch {
     return res.status(500).json({ message: "Internal server error." });

@@ -10,6 +10,17 @@ export const validEmail = (value) =>
   value.length <= 255 &&
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
+export async function confirmPassword(req) {
+  const value = req.body?.currentPassword;
+  if (typeof value !== "string" || !value) return null;
+  const result = await req.app.locals.pool.query(
+    "SELECT password_hash FROM accounts WHERE id = $1",
+    [req.auth.accountId],
+  );
+  const hash = result.rows[0]?.password_hash;
+  return hash && (await bcrypt.compare(value, hash)) ? hash : null;
+}
+
 export function toUserDto(accountRow) {
   return {
     id: accountRow.id,

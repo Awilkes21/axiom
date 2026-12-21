@@ -1,5 +1,8 @@
 export type User = {
   moderator?: boolean;
+  googleEnabled?: boolean;
+  googleLinked?: boolean;
+  hasPassword?: boolean;
   id: number;
   email: string;
   displayName: string | null;

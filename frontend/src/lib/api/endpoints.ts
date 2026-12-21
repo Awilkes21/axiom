@@ -15,6 +15,22 @@ import type {
   User,
 } from "@/types/domain";
 
+export function googleSignIn(credential: string) {
+  return apiFetch<{ user: User }>("/auth/google", {
+    method: "POST",
+    body: JSON.stringify({ credential }),
+  });
+}
+
+export function changeGoogleLink(currentPassword: string, credential?: string) {
+  return apiFetch<{ linked: boolean }>("/auth/google/link", {
+    method: credential ? "POST" : "DELETE",
+    auth: true,
+    redirectOnUnauthorized: true,
+    body: JSON.stringify({ currentPassword, credential }),
+  });
+}
+
 export function loginUser(email: string, password: string) {
   return apiFetch<{ user: User }>("/auth/login", {
     method: "POST",
@@ -50,6 +66,7 @@ export function updateCurrentUser(payload: {
   discordHandle?: string;
   password?: string;
   currentPassword?: string;
+  credential?: string;
 }) {
   return apiFetch<{ user: User }>("/profile", {
     method: "PATCH",

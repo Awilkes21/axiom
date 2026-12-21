@@ -1,8 +1,10 @@
+import { verifyGoogle } from "../services/google.service.js";
 import { isModerator } from "../services/permissions.service.js";
 import bcrypt from "bcryptjs";
 import { clearSession } from "../services/sessions.js";
 import {
   toUserDto,
+  confirmPassword,
   validEmail,
   validPassword,
   validName,
@@ -13,7 +15,8 @@ export async function getProfileHandler(req, res) {
   try {
     const db = req.app.locals.pool;
     const result = await db.query(
-      `SELECT id, email, display_name, bio, timezone, discord_handle
+      `SELECT id, email, display_name, bio, timezone, discord_handle,
+         google_subject IS NOT NULL AS google_linked, password_hash IS NOT NULL AS has_password
        FROM accounts
        WHERE id = $1`,
       [req.auth.accountId],
@@ -24,6 +27,9 @@ export async function getProfileHandler(req, res) {
     }
 
     const user = toUserDto(result.rows[0]);
+    if (req.app.locals.google) user.googleEnabled = true;
+    if (result.rows[0].google_linked) user.googleLinked = true;
+    if (result.rows[0].has_password === false) user.hasPassword = false;
     if (isModerator(user.id)) user.moderator = true;
     return res.status(200).json({ user });
   } catch (error) {
@@ -33,17 +39,15 @@ export async function getProfileHandler(req, res) {
 }
 
 async function confirmCredentials(req) {
-  const value = req.body?.currentPassword;
-  if (typeof value !== "string" || !value) return null;
-  const result = await req.app.locals.pool.query(
-    "SELECT password_hash FROM accounts WHERE id = $1",
-    [req.auth.accountId],
-  );
-  const hash = result.rows[0]?.password_hash;
-  return hash && (await bcrypt.compare(value, hash)) ? hash : null;
+  if (req.body?.credential) {
+    const identity = await verifyGoogle(req, "confirm");
+    return identity ? { subject: identity.subject } : null;
+  }
+  const hash = await confirmPassword(req);
+  return hash ? { hash } : null;
 }
 
-const denied = { message: "Enter your current password to confirm this change." };
+const denied = { message: "Confirm your current sign-in method to make this change." };
 
 export async function patchProfileHandler(req, res) {
   const { email, displayName, password, bio, timezone, discordHandle } = req.body ?? {};
@@ -89,7 +93,11 @@ export async function patchProfileHandler(req, res) {
   try {
     const sensitive = email !== undefined || password !== undefined;
     const current = sensitive ? await confirmCredentials(req) : null;
-    if (sensitive && !current) return res.status(403).json(denied);
+    if (
+      sensitive &&
+      (!current || (current.subject && (email !== undefined || password === undefined)))
+    )
+      return res.status(403).json(denied);
     const passwordHash = password !== undefined ? await bcrypt.hash(password, 12) : null;
     const db = req.app.locals.pool;
     const result = await db.query(
@@ -100,7 +108,8 @@ export async function patchProfileHandler(req, res) {
            bio = COALESCE($5, bio),
            timezone = COALESCE($6, timezone),
            discord_handle = COALESCE($7, discord_handle)
-       WHERE id = $1 AND ($8::text IS NULL OR password_hash = $8)
+       WHERE id = $1 AND (($8::text IS NULL AND $9::text IS NULL)
+         OR password_hash = $8 OR (password_hash IS NULL AND google_subject=$9))
        RETURNING id, email, display_name, bio, timezone, discord_handle`,
       [
         req.auth.accountId,
@@ -110,13 +119,12 @@ export async function patchProfileHandler(req, res) {
         bio ?? null,
         timezone ?? null,
         discordHandle ?? null,
-        current,
+        current?.hash ?? null,
+        current?.subject ?? null,
       ],
     );
 
-    if (result.rowCount === 0) {
-      return res.status(404).json({ message: "User not found." });
-    }
+    if (result.rowCount === 0) return res.status(403).json(denied);
 
     if (sensitive) clearSession(res);
     return res.status(200).json({ user: toUserDto(result.rows[0]) });
@@ -136,8 +144,8 @@ export async function deleteProfileHandler(req, res) {
     const current = await confirmCredentials(req);
     if (!current) return res.status(403).json(denied);
     const result = await db.query(
-      "DELETE FROM accounts WHERE id = $1 AND password_hash = $2 RETURNING id",
-      [req.auth.accountId, current],
+      "DELETE FROM accounts WHERE id = $1 AND (password_hash = $2 OR (password_hash IS NULL AND google_subject=$3)) RETURNING id",
+      [req.auth.accountId, current.hash ?? null, current.subject ?? null],
     );
 
     if (result.rowCount === 0) {
@@ -148,11 +156,9 @@ export async function deleteProfileHandler(req, res) {
     return res.status(200).json({ message: "Profile deleted." });
   } catch (error) {
     if (error.code === "AX001")
-      return res
-        .status(409)
-        .json({
-          message: "Assign another admin or delete your team before deleting your account.",
-        });
+      return res.status(409).json({
+        message: "Assign another admin or delete your team before deleting your account.",
+      });
     return res.status(500).json({ message: "Internal server error." });
   }
 }

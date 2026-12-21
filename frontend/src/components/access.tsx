@@ -6,7 +6,8 @@ import { ArrowRight } from "lucide-react";
 import { Brand, Problem } from "@/components/ui";
 import { useAction } from "@/hooks/use-request";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
-import { loginUser, signupUser } from "@/lib/api/endpoints";
+import { GoogleButton } from "./google-button";
+import { loginUser, signupUser, googleSignIn } from "@/lib/api/endpoints";
 import "./access.css";
 
 export function Access({ signup = false }: { signup?: boolean }) {
@@ -20,6 +21,11 @@ export function Access({ signup = false }: { signup?: boolean }) {
     [name, edit] = useState("");
   const { run, busy, error } = useAction();
   useUnsavedChanges(!!(email || password || name) && !busy);
+  function signedIn() {
+    localStorage.removeItem("axiom.jwt");
+    localStorage.setItem("axiom.sessionChanged", String(Date.now()));
+    router.replace(safe);
+  }
   return (
     <main className="access">
       <aside>
@@ -48,15 +54,16 @@ export function Access({ signup = false }: { signup?: boolean }) {
                 signup
                   ? signupUser(email.trim(), password, name.trim())
                   : loginUser(email.trim(), password),
-              () => {
-                localStorage.removeItem("axiom.jwt");
-                localStorage.setItem("axiom.sessionChanged", String(Date.now()));
-                router.replace(safe);
-              },
+              signedIn,
             );
           }}
         >
           <h1>{signup ? "Create account" : "Sign in"}</h1>
+          <GoogleButton
+            purpose="signin"
+            disabled={busy}
+            onCredential={(credential) => run(() => googleSignIn(credential), signedIn)}
+          />
           {signup && (
             <label>
               Display name (optional)

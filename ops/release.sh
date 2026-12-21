@@ -13,7 +13,7 @@ port=$(sed -n 's/^HTTP_PORT=//p' .env)
 [[ $port =~ ^[0-9]{4,5}$ ]] || exit 2
 
 # Do not inherit app credentials from a login shell.
-unset DB_PASSWORD DB_APP_PASSWORD JWT_SECRET EVENT_TOKEN DISCORD_WEBHOOK_KEY MODERATOR_ACCOUNT_IDS PUBLIC_ORIGIN HTTP_PORT
+unset GOOGLE_CLIENT_ID DB_PASSWORD DB_APP_PASSWORD JWT_SECRET EVENT_TOKEN DISCORD_WEBHOOK_KEY MODERATOR_ACCOUNT_IDS PUBLIC_ORIGIN HTTP_PORT
 mkdir .deploy-lock || { echo "Another operation holds .deploy-lock" >&2; exit 1; }
 trap 'rmdir .deploy-lock' EXIT
 current=$(cat current 2>/dev/null || true)

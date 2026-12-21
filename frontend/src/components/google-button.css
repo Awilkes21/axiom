@@ -1,0 +1,38 @@
+.gateway form,
+.google-connect {
+  position: relative;
+}
+.google-option {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.google-option[data-state="hidden"] {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  visibility: hidden;
+  height: 0;
+  overflow: hidden;
+}
+.google-button {
+  min-width: 0;
+  overflow: hidden;
+}
+.google-button[inert] {
+  opacity: 0.6;
+}
+.google-divider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.google-divider::before,
+.google-divider::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--line);
+}

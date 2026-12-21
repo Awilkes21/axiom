@@ -22,6 +22,7 @@ DB_APP_PASSWORD=$(openssl rand -hex 32)
 JWT_SECRET=$(openssl rand -hex 48)
 EVENT_TOKEN=$(openssl rand -hex 32)
 DISCORD_WEBHOOK_KEY=$(openssl rand -base64 32)
+GOOGLE_CLIENT_ID=
 MODERATOR_ACCOUNT_IDS=
 EOF
 # Add only this environment's jobs. Preserve existing crontab entries.

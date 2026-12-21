@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { googleProvider } from "./services/google.service.js";
 import { sessions } from "./services/sessions.js";
 import { browserSecurity } from "./middleware/security.js";
 import express from "express";
@@ -33,6 +34,7 @@ if (process.env.NODE_ENV === "production") {
 const app = express();
 
 app.locals.pool = pool;
+app.locals.google = googleProvider(process.env.GOOGLE_CLIENT_ID?.trim());
 app.locals.sessions = sessions;
 app.locals.jwtSecret =
   configured?.trim().length >= 32 ? configured : randomBytes(32).toString("hex");
