@@ -165,7 +165,7 @@ export async function createScrimPostHandler(req, res) {
       .status(201)
       .json({ post: toScrimPostDto(decorated.rows[0]), count: result.rowCount });
   } catch (error) {
-    console.error("Create scrim post failed:", error);
+    console.error("Create scrim post failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -209,7 +209,7 @@ export async function listScrimPostsHandler(req, res) {
 
     return res.status(200).json({ posts: result.rows.map(toScrimPostDto) });
   } catch (error) {
-    console.error("List scrim posts failed:", error);
+    console.error("List scrim posts failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -319,7 +319,7 @@ export async function createScrimApplicationHandler(req, res) {
       return res.status(409).json({ message: "Application already exists for this team." });
     }
 
-    console.error("Create scrim application failed:", error);
+    console.error("Create scrim application failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -374,7 +374,7 @@ export async function listScrimPostApplicationsHandler(req, res) {
 
     return res.status(200).json({ applications: result.rows.map(toScrimApplicationDto) });
   } catch (error) {
-    console.error("List scrim applications failed:", error);
+    console.error("List scrim applications failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -401,7 +401,7 @@ export async function listMyScrimApplicationsHandler(req, res) {
 
     return res.status(200).json({ applications: result.rows.map(toScrimApplicationDto) });
   } catch (error) {
-    console.error("List my scrim applications failed:", error);
+    console.error("List my scrim applications failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -554,7 +554,7 @@ export async function decideScrimApplicationHandler(req, res) {
     if (error.code === "23P01") return bookingConflict(res);
     if (error.code === "P1201")
       return res.status(409).json({ message: "Review the active offer in My activity first." });
-    console.error("Decide scrim application failed:", error);
+    console.error("Decide scrim application failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   } finally {
     if (db) {
@@ -623,7 +623,7 @@ export async function withdrawApplication(req, res) {
       return res
         .status(409)
         .json({ message: "Another manager is updating this request. Refresh and try again." });
-    console.error("Withdraw application failed", error);
+    console.error("Withdraw application failed", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Could not withdraw the application." });
   } finally {
     if (db)

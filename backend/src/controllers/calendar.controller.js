@@ -156,7 +156,7 @@ export async function getTeamCalendarScrimsHandler(req, res) {
       scrims: scrimsResult.rows.map(toCalendarScrimDto),
     });
   } catch (error) {
-    console.error("Get team calendar scrims failed:", error);
+    console.error("Get team calendar scrims failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -231,7 +231,7 @@ export async function getTeamAvailabilityHandler(req, res) {
         : null,
     });
   } catch (error) {
-    console.error("Get team availability failed:", error);
+    console.error("Get team availability failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -345,7 +345,7 @@ export async function updateTeamAvailabilityHandler(req, res) {
       scope,
     });
   } catch (error) {
-    console.error("Update team availability failed:", error);
+    console.error("Update team availability failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }

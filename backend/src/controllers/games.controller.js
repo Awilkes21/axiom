@@ -27,7 +27,7 @@ export async function listGamesHandler(req, res) {
       games: result.rows.map(toGameDto),
     });
   } catch (error) {
-    console.error("List games failed:", error);
+    console.error("List games failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -56,7 +56,7 @@ export async function listGameRolesHandler(req, res) {
       roles: row.positions ?? [],
     });
   } catch (error) {
-    console.error("List game roles failed:", error);
+    console.error("List game roles failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }

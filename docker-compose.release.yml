@@ -20,11 +20,21 @@ services:
       timeout: 3s
       retries: 20
 
+  migrate:
+    image: axiom/backend:${RELEASE:?Missing release ID}
+    profiles: ["maintenance"]
+    command: ["npm", "run", "migrate"]
+    environment:
+      DB_URL: postgres://axiom:${DB_PASSWORD}@db:5432/axiom
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?Set a separate URL-safe DB_APP_PASSWORD}
+
   backend:
     <<: *app
     image: axiom/backend:${RELEASE:?Missing release ID}
     environment:
-      DB_URL: postgres://axiom:${DB_PASSWORD}@db:5432/axiom
+      # Public TLS proxy followed by the loopback-only Nginx container.
+      TRUST_PROXY_HOPS: "2"
+      DB_URL: postgres://axiom_app:${DB_APP_PASSWORD}@db:5432/axiom
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       FRONTEND_ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN}
       WEBSOCKET_EVENTS_URL: http://websocket:5001/events

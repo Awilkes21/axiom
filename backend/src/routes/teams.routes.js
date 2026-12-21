@@ -1,7 +1,6 @@
 import { Router } from "express";
 import { requireAuth } from "../middleware/requireAuth.js";
 import {
-  addTeamMemberHandler,
   createTeamHandler,
   createTeamInvitationHandler,
   deleteTeamHandler,
@@ -36,7 +35,7 @@ router.delete("/teams/:teamId", requireAuth, deleteTeamHandler);
 router.get("/teams/:teamId/scrims", requireAuth, getTeamCalendarScrimsHandler);
 router.get("/teams/:teamId/availability", requireAuth, getTeamAvailabilityHandler);
 router.put("/teams/:teamId/availability", requireAuth, updateTeamAvailabilityHandler);
-router.post("/teams/:teamId/members", requireAuth, addTeamMemberHandler);
+router.post("/teams/:teamId/members", requireAuth, createTeamInvitationHandler);
 router.post("/teams/:teamId/invitations", requireAuth, createTeamInvitationHandler);
 router.patch("/teams/:teamId/members/:accountId/role", requireAuth, updateTeamMemberRoleHandler);
 router.delete("/teams/:teamId/members/:accountId", requireAuth, removeTeamMemberHandler);

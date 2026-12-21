@@ -6,7 +6,12 @@ import { weeklyStarts } from "./services/practice.service.js";
 
 const first = "2031-01-10T19:00:00.000Z";
 const week = "2031-01-17T19:00:00.000Z";
-const token = jwt.sign({ sub: "1" }, app.locals.jwtSecret);
+app.locals.sessions = { active: async () => true };
+const token = jwt.sign(
+  { sub: "1", jti: "00000000-0000-4000-8000-000000000000" },
+  app.locals.jwtSecret,
+  { expiresIn: "1h" },
+);
 const authorization = "Bearer " + token;
 
 test("weekly dates accept clock changes and reject invalid or unbounded series", () => {

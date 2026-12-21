@@ -9,7 +9,7 @@ Axiom is a web application for esports logistics. Teams can manage rosters, sche
 - `frontend`: Next.js app at `http://localhost:3001`
 - `backend`: Express API at `http://localhost:4000`
 - `websocket`: WebSocket server at `ws://localhost:5000`
-- `websocket` health/events HTTP server at `http://localhost:5001`
+- `websocket` internal health and event service at `http://websocket:5001` on the Compose network
 - `nginx`: reverse proxy at `http://localhost:8080` and `https://localhost:8443`
 - `db`: Postgres database at `localhost:5432`
 
@@ -38,9 +38,28 @@ For local Docker, the example values are enough to boot the stack. At minimum, c
 - `db/.env`: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`
 - `backend/.env`: `DB_URL`, `JWT_SECRET`, `FRONTEND_ORIGIN`, `WEBSOCKET_EVENTS_URL`
 - `frontend/.env`: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL`
-- `websocket/.env`: `WS_PORT`, `WS_HEALTH_PORT`, optional `WS_EVENTS_TOKEN`
+- `websocket/.env`: `WS_PORT`, `WS_HEALTH_PORT`, `MEMBERSHIPS_URL`, `FRONTEND_ORIGIN`
 
-If `WS_EVENTS_TOKEN` is set, set the same value as `WEBSOCKET_EVENTS_TOKEN` in `backend/.env`.
+Local Compose binds published ports to loopback and supplies a shared development event token. For separate processes, set matching random values for `WS_EVENTS_TOKEN` and `WEBSOCKET_EVENTS_TOKEN`, point `MEMBERSHIPS_URL` to the API's internal `/teams` endpoint, and keep the publisher port private. A blank or short development JWT secret signs everyone out on restart.
+
+## Access and sign-in
+
+Run migrations before upgrading. Existing users sign in again once after this upgrade. New passwords require at least 15 characters and must fit within bcrypt's 72-byte limit. Existing passwords still work.
+
+- Browser clients send credentials and `X-Axiom-Client: web`. Sign-in and registration set an HttpOnly cookie. The API checks the exact web origin on cookie writes. Native API clients can still use the bearer token returned without the web header. Each session lasts up to seven days.
+- `POST /auth/logout` revokes the calling session. Include `currentPassword` in `PATCH /profile` for email or password changes and in `DELETE /profile`. Credential changes revoke every session.
+- Registration and sign-in share limits of 90 requests per network address and 10 failed attempts per normalized email per 15 minutes. Profile changes allow 10 failures per account over the same interval. These counters are local to each API process.
+
+| Access | Responsibilities |
+| --- | --- |
+| Team member | See team availability, set personal availability, use team messages and view the team schedule |
+| Manager or admin | Search by display name or full email, invite regular members, manage scheduling and Discord, submit reviews and reports |
+| Admin | Manage elevated roles, transfer administration and delete the team |
+| Platform moderator | Review reports outside their own teams, independent of team roles |
+
+Both `POST /teams/:teamId/invitations` and the legacy `POST /teams/:teamId/members` return a pending invitation. Only the recipient can accept it. Removing the inviter's authority cancels outstanding invitations that require that authority. Roster and player search responses omit email addresses. Public team rosters remain visible to signed-in users.
+
+Read the [release access checklist](ops/README.md#access-checklist) before deploying.
 
 ## Discord notifications
 
@@ -260,14 +279,14 @@ Check service health:
 
 ```sh
 curl http://localhost:4000/health
-curl http://localhost:5001/health
+docker compose exec websocket node -e "fetch('http://localhost:5001/health').then(r=>console.log(r.status))"
 curl http://localhost:8080/health
 curl -k https://localhost:8443/health
 ```
 
 ## Nginx Reverse Proxy
 
-Docker Compose includes an Nginx reverse proxy for local single-origin access:
+For local single-origin access set `LOCAL_ORIGIN` to the exact proxy origin in your shell before starting Compose, and set `NEXT_PUBLIC_API_URL=/api` and `NEXT_PUBLIC_WS_URL=/ws` in `frontend/.env`. Restart the services. The default origin is `http://localhost:3001`.
 
 - Frontend: `http://localhost:8080` or `https://localhost:8443`
 - Backend through proxy: `http://localhost:8080/api/health` or `https://localhost:8443/api/health`

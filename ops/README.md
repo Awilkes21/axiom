@@ -11,6 +11,15 @@
 
 The remote branch is uppercase `MVP`. Lowercase `mvp` runs checks only. The build job packages the exact tested application and proxy images. GitHub retains the release archive for three days. The deploy job checks that the branch still points to the tested commit. Staging and production have separate credentials, Compose projects, databases and release locks. A deployment briefly interrupts traffic while containers restart.
 
+## Access checklist
+
+- Apply migrations 033 and 034 in staging before promoting this release. If addresses differ only by casing or surrounding spaces, the new unique index will stop the migration. Resolve ownership privately before retrying. All existing sessions require a fresh sign-in.
+- New installations generate `DB_APP_PASSWORD` automatically. On an existing host, add a separate random value from `openssl rand -hex 32` to the protected environment file before deploying. The maintenance service uses the database owner to migrate and grant application access. The API signs in as `axiom_app`. Grant new tables explicitly in `backend/src/runtimeRole.js` as the schema evolves.
+- Use a dedicated database cluster for each release environment. When restoring to a new cluster without the runtime role, restore with `--no-acl`, then run the release migration job to reapply permissions. Rotate the JWT secret before reopening a restored database to invalidate sessions from the snapshot.
+- Keep the public origin exact, including HTTPS and any nondefault port, with no trailing slash. The API expects two trusted proxy hops. The outer TLS proxy must replace untrusted forwarding headers with the real client address. If your topology differs, adjust the trust setting before relying on network throttling. Use a shared rate-limit store before scaling to multiple API processes.
+- Confirm that the public domain serves HTTPS, upgrades WebSockets, blocks direct service access and receives Secure cookies. Test sign-in, logout and a removed member with disposable accounts. Keep production signing and publishing secrets separate from the CI fixtures. Restrict access to database dumps and host logs.
+- Registration is open to anyone who can reach the service. For a closed beta, use an access-controlled gateway for the whole origin, including the API and sockets, and allow the health checks through. Verify moderator identities before assigning account IDs. Email ownership verification, self-service recovery and multi-factor authentication are still outstanding.
+
 ## Prepare a host
 
 Use a dedicated Linux x86-64 server per environment with Docker Engine, Docker Compose v2 supporting `up --wait`, Bash, curl, OpenSSL, tar, cron and logger. Use a dedicated SSH account with Docker access. Protect that account like a server administrator. Allow SSH from the deployment runner and public HTTPS to a TLS reverse proxy. Only the loopback Nginx port is published by Compose.

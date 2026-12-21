@@ -18,6 +18,7 @@ cat > "$root/.env" <<EOF
 PUBLIC_ORIGIN=$origin
 HTTP_PORT=$port
 DB_PASSWORD=$(openssl rand -hex 32)
+DB_APP_PASSWORD=$(openssl rand -hex 32)
 JWT_SECRET=$(openssl rand -hex 48)
 EVENT_TOKEN=$(openssl rand -hex 32)
 DISCORD_WEBHOOK_KEY=$(openssl rand -base64 32)

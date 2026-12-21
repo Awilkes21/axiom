@@ -1,0 +1,26 @@
+// Used only by the release migration job, inside the migration transaction.
+export async function grantRuntimeAccess(client, password) {
+  if (!/^[A-Za-z0-9_-]{32,}$/.test(password))
+    throw new Error("Use a random, URL-safe DB_APP_PASSWORD of at least 32 characters.");
+  await client.query("SELECT set_config('axiom.runtime_password',$1,true)", [password]);
+  await client.query(`
+    DO $role$
+    BEGIN
+      IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'axiom_app') THEN
+        CREATE ROLE axiom_app LOGIN;
+      END IF;
+      EXECUTE format('ALTER ROLE axiom_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L',
+        current_setting('axiom.runtime_password'));
+    END $role$;
+    REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+    GRANT USAGE ON SCHEMA public TO axiom_app;
+    GRANT SELECT ON titles, title_formats, scrim_participants, opponent_reviews TO axiom_app;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON
+      accounts, auth_sessions, teams, team_memberships, team_invitations, team_availability,
+      weekly_availability, team_profiles, practice_partners, scrims, scrim_guests,
+      scrim_posts, scrim_applications, application_terms, practice_offers, conversations,
+      conversation_messages, discord_connections, discord_jobs, scrim_reviews, scrim_reports
+      TO axiom_app;
+    GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO axiom_app;
+  `);
+}

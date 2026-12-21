@@ -134,7 +134,6 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
                 <div className="grow">
                   <b>{playerName(p)}</b>
                   {me === p && <small> · You</small>}
-                  {manager && p.displayName && <p className="muted">{p.email}</p>}
                 </div>
                 <span className="role">
                   {p.role}
@@ -341,7 +340,7 @@ function Member({
           <h3>{playerName(person)}</h3>
         ) : selected ? (
           <div className="between">
-            <b>{selected.displayName || selected.email}</b>
+            <b>{selected.displayName || "Player"} #{selected.id}</b>
             <button className="link" type="button" onClick={() => pick(undefined)}>
               Change
             </button>
@@ -349,7 +348,7 @@ function Member({
         ) : (
           <div>
             <label>
-              Player name or email
+              Player name or full email
               <input
                 type="search"
                 value={q}
@@ -360,8 +359,8 @@ function Member({
             {results.loading && <small>Searching…</small>}
             {options?.map((a) => (
               <button className="result" key={a.id} type="button" onClick={() => pick(a)}>
-                <b>{a.displayName}</b>
-                <small>{a.email}</small>
+                <b>{a.displayName || "Player"}</b>
+                <small>#{a.id}</small>
               </button>
             ))}
             {options?.length === 0 && <small>No new members found.</small>}

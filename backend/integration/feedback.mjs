@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
-import jwt from "jsonwebtoken";
+import { issueSession } from "../src/services/sessions.js";
 
 test("completed practice feedback, review privacy and independent report decisions", async () => {
   assert.ok(process.env.TEST_DATABASE_URL, "Use a disposable migrated database");
@@ -49,7 +49,7 @@ test("completed practice feedback, review privacy and independent report decisio
       first,
     );
     const call = async (user, method, path, body, status = 200) => {
-      const token = jwt.sign({ sub: String(user) }, app.locals.jwtSecret);
+      const token = await issueSession(app.locals, user, "test");
       const req = request(app)[method](path);
       const result = await req.auth(token, { type: "bearer" }).send(body);
       assert.equal(result.status, status, path + " " + result.text.slice(0, 300));

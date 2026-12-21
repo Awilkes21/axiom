@@ -69,7 +69,7 @@ export async function leaveLobby(req, res) {
     });
     return res.json({ left: true });
   } catch (error) {
-    console.error("Leave lobby failed", error);
+    console.error("Leave lobby failed", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Could not leave lobby." });
   } finally {
     if (db)
@@ -248,7 +248,7 @@ export async function managePractice(req, res) {
     return res.json({ count: targets.length });
   } catch (error) {
     if (error.status || ["23P01", "40P01"].includes(error.code)) return offerError(error, res);
-    console.error("Manage practice failed", error);
+    console.error("Manage practice failed", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Could not update practice." });
   } finally {
     if (db)

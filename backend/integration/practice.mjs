@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import request from "supertest";
-import jwt from "jsonwebtoken";
+import { issueSession } from "../src/services/sessions.js";
 import { randomUUID } from "node:crypto";
 
 test("catalog, weekly responses, lobby and recurring bookings", async () => {
@@ -41,7 +41,7 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
         "INSERT INTO accounts(email,password_hash) VALUES ($1,'fixture') RETURNING id",
         [email],
       );
-      const token = jwt.sign({ sub: String(row.id), email }, app.locals.jwtSecret);
+      const token = await issueSession(app.locals, row.id, "fixture");
       return async (method, url, body, expected = method === "post" ? 201 : 200) => {
         const result = await request(app)[method](url).auth(token, { type: "bearer" }).send(body);
         assert.equal(

@@ -6,14 +6,43 @@ import app from "./index.js";
 
 describe("Backend routes", () => {
   function createToken(accountId = 7, email = "player@example.com") {
-    return jwt.sign({ sub: String(accountId), email }, app.locals.jwtSecret, {
-      expiresIn: "1h",
-    });
+    return jwt.sign(
+      { sub: String(accountId), email, jti: "00000000-0000-4000-8000-000000000000" },
+      app.locals.jwtSecret,
+      {
+        expiresIn: "1h",
+      },
+    );
   }
 
   beforeEach(() => {
     app.locals.pool = { query: jest.fn() };
+    app.locals.sessions = { active: async () => true, create: async () => true };
     app.locals.jwtSecret = "test-secret";
+  });
+
+  it("rejects legacy and expired sessions before querying account data", async () => {
+    for (const token of [
+      jwt.sign({ sub: "7" }, app.locals.jwtSecret, { expiresIn: "1h" }),
+      jwt.sign({ sub: "7", jti: "00000000-0000-4000-8000-000000000000" }, app.locals.jwtSecret, {
+        expiresIn: -1,
+      }),
+    ]) {
+      await request(app).get("/profile").auth(token, { type: "bearer" }).expect(401);
+    }
+    expect(app.locals.pool.query).not.toHaveBeenCalled();
+  });
+
+  it("throttles repeated unsuccessful registration attempts by address", async () => {
+    const email = "limit@example.test";
+    for (let n = 0; n < 10; n++) {
+      await request(app).post("/auth/signup").send({ email, password: "short" }).expect(400);
+    }
+    await request(app)
+      .post("/auth/signup")
+      .send({ email: email.toUpperCase(), password: "short" })
+      .expect("Retry-After", /\d+/)
+      .expect(429);
   });
 
   it("GET / should return Hello from Backend!", async () => {
@@ -36,7 +65,7 @@ describe("Backend routes", () => {
 
     const res = await request(app).post("/auth/signup").send({
       email: "new@example.com",
-      password: "password123",
+      password: "sample-password-123",
       displayName: "New User",
       bio: null,
       timezone: null,
@@ -63,7 +92,7 @@ describe("Backend routes", () => {
 
     const res = await request(app).post("/auth/signup").send({
       email: "new@example.com",
-      password: "password123",
+      password: "sample-password-123",
     });
 
     expect(res.statusCode).toBe(409);
@@ -71,7 +100,7 @@ describe("Backend routes", () => {
   });
 
   it("POST /auth/login should return token for valid credentials", async () => {
-    const passwordHash = await bcrypt.hash("password123", 10);
+    const passwordHash = await bcrypt.hash("sample-password-123", 10);
     app.locals.pool.query.mockResolvedValueOnce({
       rowCount: 1,
       rows: [
@@ -86,7 +115,7 @@ describe("Backend routes", () => {
 
     const res = await request(app).post("/auth/login").send({
       email: "player@example.com",
-      password: "password123",
+      password: "sample-password-123",
     });
 
     expect(res.statusCode).toBe(200);
@@ -102,7 +131,7 @@ describe("Backend routes", () => {
   });
 
   it("POST /auth/login should reject invalid credentials", async () => {
-    const passwordHash = await bcrypt.hash("password123", 10);
+    const passwordHash = await bcrypt.hash("sample-password-123", 10);
     app.locals.pool.query.mockResolvedValueOnce({
       rowCount: 1,
       rows: [
@@ -154,6 +183,9 @@ describe("Backend routes", () => {
 
   it("PATCH /profile should update profile fields", async () => {
     app.locals.pool.query.mockResolvedValueOnce({
+      rows: [{ password_hash: await bcrypt.hash("old password", 4) }],
+    });
+    app.locals.pool.query.mockResolvedValueOnce({
       rowCount: 1,
       rows: [
         {
@@ -168,6 +200,7 @@ describe("Backend routes", () => {
       .patch("/profile")
       .set("Authorization", `Bearer ${createToken()}`)
       .send({
+        currentPassword: "old password",
         email: "updated@example.com",
         displayName: "Updated Name",
       });
@@ -184,6 +217,9 @@ describe("Backend routes", () => {
   });
 
   it("PATCH /profile should reject duplicate email", async () => {
+    app.locals.pool.query.mockResolvedValueOnce({
+      rows: [{ password_hash: await bcrypt.hash("old password", 4) }],
+    });
     const duplicateError = new Error("duplicate");
     duplicateError.code = "23505";
     app.locals.pool.query.mockRejectedValueOnce(duplicateError);
@@ -191,7 +227,7 @@ describe("Backend routes", () => {
     const res = await request(app)
       .patch("/profile")
       .set("Authorization", `Bearer ${createToken()}`)
-      .send({ email: "existing@example.com" });
+      .send({ currentPassword: "old password", email: "existing@example.com" });
 
     expect(res.statusCode).toBe(409);
     expect(res.body.message).toBe("Email is already registered.");
@@ -199,13 +235,17 @@ describe("Backend routes", () => {
 
   it("DELETE /profile should delete current account", async () => {
     app.locals.pool.query.mockResolvedValueOnce({
+      rows: [{ password_hash: await bcrypt.hash("old password", 4) }],
+    });
+    app.locals.pool.query.mockResolvedValueOnce({
       rowCount: 1,
       rows: [{ id: 7 }],
     });
 
     const res = await request(app)
       .delete("/profile")
-      .set("Authorization", `Bearer ${createToken()}`);
+      .set("Authorization", `Bearer ${createToken()}`)
+      .send({ currentPassword: "old password" });
 
     expect(res.statusCode).toBe(200);
     expect(res.body.message).toBe("Profile deleted.");
@@ -290,31 +330,10 @@ describe("Backend routes", () => {
     });
   });
 
-  it("POST /teams/:teamId/members should add a member", async () => {
-    app.locals.pool.query
-      .mockResolvedValueOnce({ rowCount: 1, rows: [{}] })
-      .mockResolvedValueOnce({ rowCount: 0, rows: [] })
-      .mockResolvedValueOnce({
-        rowCount: 1,
-        rows: [{ account_id: 9, team_id: 3, role: "player" }],
-      });
-
-    const res = await request(app)
-      .post("/teams/3/members")
-      .set("Authorization", `Bearer ${createToken()}`)
-      .send({ accountId: 9, role: "player" });
-
-    expect(res.statusCode).toBe(201);
-    expect(res.body.membership).toEqual({
-      accountId: 9,
-      teamId: 3,
-      role: "player",
-    });
-  });
-
   it("POST /teams/:teamId/members should return 409 when member already exists", async () => {
     app.locals.pool.query
       .mockResolvedValueOnce({ rowCount: 1, rows: [{}] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 9 }] })
       .mockResolvedValueOnce({ rowCount: 1, rows: [{ role: "player" }] });
 
     const res = await request(app)
@@ -323,12 +342,11 @@ describe("Backend routes", () => {
       .send({ accountId: 9, role: "coach" });
 
     expect(res.statusCode).toBe(409);
-    expect(res.body.message).toBe(
-      "Member already exists on this team. Use role update endpoint.",
-    );
+    expect(res.body.message).toBe("Account is already a member of this team.");
   });
 
   it("GET /accounts/search should return invite candidates", async () => {
+    app.locals.pool.query.mockResolvedValueOnce({ rowCount: 1 });
     app.locals.pool.query.mockResolvedValueOnce({
       rowCount: 1,
       rows: [
@@ -348,64 +366,66 @@ describe("Backend routes", () => {
     expect(res.body.accounts).toEqual([
       {
         id: 12,
-        email: "teammate@example.com",
         displayName: "Team Mate",
       },
     ]);
   });
 
-  it("POST /teams/:teamId/invitations should create a pending team invite", async () => {
-    app.locals.pool.query
-      .mockResolvedValueOnce({ rowCount: 1, rows: [{}] })
-      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 12 }] })
-      .mockResolvedValueOnce({ rowCount: 0, rows: [] })
-      .mockResolvedValueOnce({
-        rowCount: 1,
-        rows: [
-          {
-            id: 31,
-            team_id: 3,
-            invited_account_id: 12,
-            invited_by_account_id: 7,
-            role: "player",
-            status: "pending",
-            created_at: "2026-03-01T18:00:00.000Z",
-          },
-        ],
-      })
-      .mockResolvedValueOnce({
-        rowCount: 1,
-        rows: [
-          {
-            id: 31,
-            team_id: 3,
-            team_name: "Team Neon",
-            invited_account_id: 12,
-            invited_by_account_id: 7,
-            role: "player",
-            status: "pending",
-            created_at: "2026-03-01T18:00:00.000Z",
-          },
-        ],
+  it.each(["invitations", "members"])(
+    "POST /teams/:teamId/%s should create a pending team invite",
+    async (path) => {
+      app.locals.pool.query
+        .mockResolvedValueOnce({ rowCount: 1, rows: [{}] })
+        .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 12 }] })
+        .mockResolvedValueOnce({ rowCount: 0, rows: [] })
+        .mockResolvedValueOnce({
+          rowCount: 1,
+          rows: [
+            {
+              id: 31,
+              team_id: 3,
+              invited_account_id: 12,
+              invited_by_account_id: 7,
+              role: "player",
+              status: "pending",
+              created_at: "2026-03-01T18:00:00.000Z",
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          rowCount: 1,
+          rows: [
+            {
+              id: 31,
+              team_id: 3,
+              team_name: "Team Neon",
+              invited_account_id: 12,
+              invited_by_account_id: 7,
+              role: "player",
+              status: "pending",
+              created_at: "2026-03-01T18:00:00.000Z",
+            },
+          ],
+        });
+
+      const res = await request(app)
+        .post("/teams/3/" + path)
+        .set("Authorization", `Bearer ${createToken()}`)
+        .send({ accountId: 12, role: "player" });
+
+      expect(res.statusCode).toBe(201);
+      expect(res.body.invitation).toEqual({
+        id: 31,
+        teamId: 3,
+        teamName: "Team Neon",
+        invitedAccountId: 12,
+        invitedByAccountId: 7,
+        role: "player",
+        status: "pending",
+        createdAt: "2026-03-01T18:00:00.000Z",
       });
-
-    const res = await request(app)
-      .post("/teams/3/invitations")
-      .set("Authorization", `Bearer ${createToken()}`)
-      .send({ accountId: 12, role: "player" });
-
-    expect(res.statusCode).toBe(201);
-    expect(res.body.invitation).toEqual({
-      id: 31,
-      teamId: 3,
-      teamName: "Team Neon",
-      invitedAccountId: 12,
-      invitedByAccountId: 7,
-      role: "player",
-      status: "pending",
-      createdAt: "2026-03-01T18:00:00.000Z",
-    });
-  });
+    },
+  );
 
   it("POST /team-invitations/:invitationId/respond should accept an invite", async () => {
     app.locals.pool.query
@@ -419,21 +439,6 @@ describe("Backend routes", () => {
             invited_by_account_id: 9,
             role: "player",
             status: "pending",
-          },
-        ],
-      })
-      .mockResolvedValueOnce({ rowCount: 1, rows: [] })
-      .mockResolvedValueOnce({
-        rowCount: 1,
-        rows: [
-          {
-            id: 31,
-            team_id: 3,
-            invited_account_id: 7,
-            invited_by_account_id: 9,
-            role: "player",
-            status: "accepted",
-            created_at: "2026-03-01T18:00:00.000Z",
           },
         ],
       })
@@ -462,7 +467,7 @@ describe("Backend routes", () => {
     expect(res.body.invitation.status).toBe("accepted");
     expect(app.locals.pool.query).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO team_memberships"),
-      [7, 3, "player"],
+      [31, "accepted", 7, 3, 9, "player"],
     );
   });
 
@@ -515,7 +520,7 @@ describe("Backend routes", () => {
       .send({ accountId: 9, role: "admin" });
 
     expect(res.statusCode).toBe(403);
-    expect(res.body.message).toBe("Only team admins can assign manager/admin roles.");
+    expect(res.body.message).toBe("Only team admins can invite manager/admin roles.");
   });
 
   it("DELETE /teams/:teamId/members/:accountId should return 403 when manager removes admin", async () => {
@@ -891,7 +896,7 @@ describe("Backend routes", () => {
       .send({ decision: "accepted" });
 
     expect(res.statusCode).toBe(403);
-    expect(res.body.message).toBe("Only members of invited teams can respond to scrim invites.");
+    expect(res.body.message).toBe("Only managers of invited teams can respond to scrim invites.");
   });
 
   it("PATCH /teams/:teamId/members/:accountId/role should update role", async () => {
@@ -1229,7 +1234,7 @@ describe("Backend routes", () => {
       .send({ accountId: 9, role: "player" });
 
     expect(res.statusCode).toBe(403);
-    expect(res.body.message).toBe("Only team owners/managers can add or invite players.");
+    expect(res.body.message).toBe("Only team owners/managers can invite players.");
   });
 
   it("POST /scrims should return 403 when user cannot manage either team", async () => {
@@ -1641,7 +1646,7 @@ describe("Backend routes", () => {
   });
 
   it("supports signup to login to team creation to scrim scheduling workflow", async () => {
-    const loginPasswordHash = await bcrypt.hash("password123", 10);
+    const loginPasswordHash = await bcrypt.hash("sample-password-123", 10);
 
     app.locals.pool.query
       .mockResolvedValueOnce({ rowCount: 0, rows: [] })
@@ -1695,7 +1700,7 @@ describe("Backend routes", () => {
 
     const signupRes = await request(app).post("/auth/signup").send({
       email: "captain@example.com",
-      password: "password123",
+      password: "sample-password-123",
       displayName: "Captain",
     });
 
@@ -1704,7 +1709,7 @@ describe("Backend routes", () => {
 
     const loginRes = await request(app).post("/auth/login").send({
       email: "captain@example.com",
-      password: "password123",
+      password: "sample-password-123",
     });
 
     expect(loginRes.statusCode).toBe(200);

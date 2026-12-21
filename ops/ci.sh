@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Never point tests at a developer or deployment database.
-unset DB_PASSWORD JWT_SECRET DISCORD_WEBHOOK_KEY MODERATOR_ACCOUNT_IDS EVENT_TOKEN PUBLIC_ORIGIN
+unset DB_PASSWORD DB_APP_PASSWORD JWT_SECRET DISCORD_WEBHOOK_KEY MODERATOR_ACCOUNT_IDS EVENT_TOKEN PUBLIC_ORIGIN
 export RELEASE=${RELEASE:-ci}
 export HTTP_PORT=${CI_HTTP_PORT:-18080}
 export COMPOSE_PARALLEL_LIMIT=3
@@ -21,9 +21,9 @@ dc run --rm --no-deps quality
 dc run --rm --no-deps websocket-tests npm test
 dc run --rm --no-deps api-tests npm test -- --silent
 dc up -d --wait --wait-timeout 90 db
-dc run --rm --no-deps backend npm run migrate
-dc run --rm --no-deps backend npm run seed
-dc run --rm --no-deps backend npm run migrate
+dc run --rm --no-deps migrate
+dc run --rm --no-deps migrate npm run seed
+dc run --rm --no-deps migrate
 dc run --rm --no-deps api-tests npm run test:practice
 
 # Actually restore the archive in an isolated CI database and check its schema.

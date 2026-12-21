@@ -5,6 +5,17 @@ import { logger } from "./logger.js";
 const WS_PORT = Number(process.env.WS_PORT || 5000);
 const WS_HEALTH_PORT = Number(process.env.WS_HEALTH_PORT || 5001);
 const WS_EVENTS_TOKEN = process.env.WS_EVENTS_TOKEN;
+const origin = process.env.FRONTEND_ORIGIN || "http://localhost:3001";
+const membershipsUrl = process.env.MEMBERSHIPS_URL || "http://localhost:4000/teams";
+if (
+  process.env.NODE_ENV === "production" &&
+  (!process.env.FRONTEND_ORIGIN ||
+    !process.env.MEMBERSHIPS_URL ||
+    !WS_EVENTS_TOKEN ||
+    WS_EVENTS_TOKEN.trim().length < 24)
+) {
+  throw new Error("Configure the web origin, membership service and private event token.");
+}
 const BROADCAST_EVENT_TYPES = new Set([
   "notification",
   "scrim:invite",
@@ -20,9 +31,9 @@ const BROADCAST_EVENT_TYPES = new Set([
 ]);
 
 const io = new Server(WS_PORT, {
-  cors: {
-    origin: process.env.FRONTEND_ORIGIN || "*",
-  },
+  cors: { origin, credentials: true },
+  maxHttpBufferSize: 16384,
+  allowRequest: (req, done) => done(null, !req.headers.origin || req.headers.origin === origin),
 });
 
 function getScopedTeamIds(event) {
@@ -46,21 +57,51 @@ function getScopedTeamIds(event) {
   return scopedTeamIds;
 }
 
-function broadcastRealtimeEvent(event) {
+async function allowedTeams(socket, requested) {
+  if (!requested.size) return new Set();
+  const token = socket.handshake.auth?.token;
+  const headers = socket.handshake.headers;
+  const cookie =
+    headers.origin === origin &&
+    headers.cookie
+      ?.split(";")
+      .map((value) => value.trim())
+      .find((value) => /^(?:__Host-axiom|axiom_session)=/.test(value));
+  if (!(typeof token === "string" && token) && !cookie) return new Set();
+  try {
+    const response = await fetch(membershipsUrl, {
+      headers: token ? { Authorization: "Bearer " + token } : { Cookie: cookie },
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return new Set();
+    }
+    const { teams } = await response.json();
+    return new Set(teams.map((t) => t.id).filter((id) => requested.has(id)));
+  } catch {
+    logger.warn("Team subscription verification unavailable");
+    return new Set();
+  }
+}
+
+async function broadcastRealtimeEvent(event) {
   let deliveredCount = 0;
   const scopedTeamIds = getScopedTeamIds(event);
-
-  for (const socket of io.sockets.sockets.values()) {
-    const hasMatchingSubscription =
-      scopedTeamIds.size === 0 ||
-      [...scopedTeamIds].some((teamId) => socket.data.subscribedTeamIds?.has(teamId));
-
-    if (hasMatchingSubscription) {
-      socket.emit("realtime:event", event);
-      deliveredCount += 1;
-    }
-  }
-
+  // A live socket can outlast its session or roster membership.
+  await Promise.all(
+    [...io.sockets.sockets.values()].map(async (socket) => {
+      const subscribed = socket.data.subscribedTeamIds;
+      const matches = new Set([...scopedTeamIds].filter((id) => subscribed?.has(id)));
+      if (!matches.size) return;
+      const allowed = await allowedTeams(socket, matches);
+      if (allowed.size && socket.connected && socket.data.subscribedTeamIds === subscribed) {
+        socket.emit("realtime:event", event);
+        deliveredCount++;
+      }
+    }),
+  );
   logger.info("Broadcast realtime event", {
     eventType: event.type,
     deliveredCount,
@@ -78,9 +119,7 @@ function toTeamSubscriptionSet(teamIds) {
 }
 
 function isAuthorized(req) {
-  if (!WS_EVENTS_TOKEN) {
-    return true;
-  }
+  if (!WS_EVENTS_TOKEN) return false;
 
   return req.headers.authorization === `Bearer ${WS_EVENTS_TOKEN}`;
 }
@@ -115,28 +154,9 @@ io.on("connection", (socket) => {
     const revision = ++subscription;
     const requested = toTeamSubscriptionSet(payload?.teamIds);
     socket.data.subscribedTeamIds = new Set();
-    // Release clients use the same-origin proxy. Only the API can authorize
-    // team access, and an older lookup must never undo an unsubscribe.
-    if (process.env.MEMBERSHIPS_URL && requested.size) {
-      const token = socket.handshake.auth?.token;
-      try {
-        const response = token && await fetch(process.env.MEMBERSHIPS_URL, {
-          headers: { Authorization: `Bearer ${token}` },
-          redirect: "error",
-          signal: AbortSignal.timeout(5000),
-        });
-        const allowed = response?.ok ? (await response.json()).teams : [];
-        if (subscription !== revision) return;
-        socket.data.subscribedTeamIds = new Set(
-          allowed.map((t) => t.id).filter((id) => requested.has(id)),
-        );
-      } catch {
-        if (subscription !== revision) return;
-        logger.warn("Team subscription verification unavailable");
-      }
-    } else {
-      socket.data.subscribedTeamIds = requested;
-    }
+    const allowed = await allowedTeams(socket, requested);
+    if (subscription !== revision || !socket.connected) return;
+    socket.data.subscribedTeamIds = allowed;
     logger.info("Updated Socket.io client subscriptions", {
       subscribedTeamIds: [...socket.data.subscribedTeamIds],
     });
@@ -144,26 +164,6 @@ io.on("connection", (socket) => {
       type: "subscription:updated",
       teamIds: [...socket.data.subscribedTeamIds],
     });
-  });
-
-  socket.on("message", (message) => {
-    if (typeof message === "string") {
-      logger.debug("Received Socket.io test message", { byteLength: message.length });
-      socket.emit("message", `Echo: ${message}`);
-      return;
-    }
-
-    // Production updates originate only from the internal authenticated API.
-    if (process.env.MEMBERSHIPS_URL) return;
-    const event = message;
-    logger.info("Received Socket.io event", { eventType: event?.type });
-    if (BROADCAST_EVENT_TYPES.has(event?.type)) {
-      broadcastRealtimeEvent(event);
-      return;
-    }
-
-    logger.warn("Rejected unsupported Socket.io event", { eventType: event?.type });
-    socket.emit("realtime:event", { type: "error", message: "Unsupported event type." });
   });
 
   socket.on("disconnect", () => {
@@ -190,20 +190,20 @@ const healthServer = http.createServer((req, res) => {
     }
 
     readJsonBody(req)
-      .then((event) => {
-        if (!BROADCAST_EVENT_TYPES.has(event.type)) {
+      .then(async (event) => {
+        if (!BROADCAST_EVENT_TYPES.has(event.type) || !getScopedTeamIds(event).size) {
           logger.warn("Rejected unsupported realtime publish event", { eventType: event.type });
           res.writeHead(400, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ message: "Unsupported event type." }));
           return;
         }
 
-        broadcastRealtimeEvent(event);
+        await broadcastRealtimeEvent(event);
         res.writeHead(202, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ accepted: true }));
       })
       .catch((error) => {
-        logger.warn("Rejected invalid realtime publish body", { errorMessage: error.message });
+        logger.warn("Rejected invalid realtime publish body", { errorType: error.name });
         res.writeHead(400, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ message: "Invalid JSON body." }));
       });

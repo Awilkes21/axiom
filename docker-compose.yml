@@ -6,10 +6,11 @@ services:
     env_file:
       - ./backend/.env
     environment:
-      FRONTEND_ORIGIN: http://localhost:3001
+      FRONTEND_ORIGIN: ${LOCAL_ORIGIN:-http://localhost:3001}
+      WEBSOCKET_EVENTS_TOKEN: ${EVENT_TOKEN:-local-compose-only}
       WEBSOCKET_EVENTS_URL: http://websocket:5001/events
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
     volumes:
       - ./backend:/app
       - /app/node_modules
@@ -27,7 +28,7 @@ services:
       WATCHPACK_POLLING: "true"
       CHOKIDAR_USEPOLLING: "true"
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     volumes:
       - ./frontend:/app
       - /app/node_modules
@@ -42,9 +43,12 @@ services:
       target: development
     env_file:
       - ./websocket/.env
+    environment:
+      FRONTEND_ORIGIN: ${LOCAL_ORIGIN:-http://localhost:3001}
+      MEMBERSHIPS_URL: http://backend:4000/teams
+      WS_EVENTS_TOKEN: ${EVENT_TOKEN:-local-compose-only}
     ports:
-      - "5000:5000"
-      - "5001:5001"
+      - "127.0.0.1:5000:5000"
     volumes:
       - ./websocket:/app
       - /app/node_modules
@@ -52,8 +56,8 @@ services:
   nginx:
     build: ./docker/nginx
     ports:
-      - "8080:80"
-      - "8443:443"
+      - "127.0.0.1:8080:80"
+      - "127.0.0.1:8443:443"
     depends_on:
       - frontend
       - backend
@@ -64,7 +68,7 @@ services:
     env_file:
       - ./db/.env
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

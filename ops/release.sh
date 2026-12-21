@@ -13,7 +13,7 @@ port=$(sed -n 's/^HTTP_PORT=//p' .env)
 [[ $port =~ ^[0-9]{4,5}$ ]] || exit 2
 
 # Do not inherit app credentials from a login shell.
-unset DB_PASSWORD JWT_SECRET EVENT_TOKEN DISCORD_WEBHOOK_KEY MODERATOR_ACCOUNT_IDS PUBLIC_ORIGIN HTTP_PORT
+unset DB_PASSWORD DB_APP_PASSWORD JWT_SECRET EVENT_TOKEN DISCORD_WEBHOOK_KEY MODERATOR_ACCOUNT_IDS PUBLIC_ORIGIN HTTP_PORT
 mkdir .deploy-lock || { echo "Another operation holds .deploy-lock" >&2; exit 1; }
 trap 'rmdir .deploy-lock' EXIT
 current=$(cat current 2>/dev/null || true)
@@ -70,7 +70,7 @@ case "${1:-}" in
     backup "$release"
     # On SQL failure Postgres aborts the transaction. The old application is
     # still serving. Deployments never run seed or demo commands.
-    dc "$release" run --rm --no-deps backend npm run migrate ;;
+    dc "$release" run --rm --no-deps migrate ;;
   *) echo "Expected deploy, rollback, backup or monitor" >&2; exit 2 ;;
 esac
 

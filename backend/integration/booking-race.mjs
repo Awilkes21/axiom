@@ -5,7 +5,7 @@ import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import request from "supertest";
-import jwt from "jsonwebtoken";
+import { issueSession } from "../src/services/sessions.js";
 
 test(
   "competing managers cannot simultaneously confirm overlapping practice",
@@ -44,7 +44,7 @@ test(
           "INSERT INTO team_memberships(account_id,team_id,role) VALUES($1,$2,'manager')",
           [account, id],
         );
-        const token = jwt.sign({ sub: String(account), email }, app.locals.jwtSecret);
+        const token = await issueSession(app.locals, account, "fixture");
         players.push({
           id,
           send: (method, path, data) =>

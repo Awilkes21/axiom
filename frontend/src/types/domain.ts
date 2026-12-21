@@ -38,14 +38,12 @@ export type TeamMember = {
   accountId: number;
   teamId: number;
   displayName?: string | null;
-  email?: string;
   lineupRole?: "starter" | "sub" | "staff" | null;
   role: "player" | "sub" | "coach" | "manager" | "admin";
 };
 
 export type AccountSearchResult = {
   id: number;
-  email: string;
   displayName: string | null;
 };
 

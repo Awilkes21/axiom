@@ -30,7 +30,6 @@ function toMembershipDto(membershipRow) {
     teamId: membershipRow.team_id,
     accountId: membershipRow.account_id,
     displayName: membershipRow.display_name,
-    email: membershipRow.email,
     role: membershipRow.role,
     lineupRole: membershipRow.lineup_role,
   };
@@ -39,7 +38,6 @@ function toMembershipDto(membershipRow) {
 function toAccountSearchDto(accountRow) {
   return {
     id: accountRow.id,
-    email: accountRow.email,
     displayName: accountRow.display_name,
   };
 }
@@ -73,7 +71,7 @@ export async function listMyTeamsHandler(req, res) {
       teams: result.rows.map(toTeamDto),
     });
   } catch (error) {
-    console.error("List my teams failed:", error);
+    console.error("List my teams failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -97,7 +95,7 @@ export async function searchPublicTeamsHandler(req, res) {
       teams: result.rows.map(toTeamDto),
     });
   } catch (error) {
-    console.error("Search public teams failed:", error);
+    console.error("Search public teams failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -111,19 +109,21 @@ export async function searchAccountsHandler(req, res) {
 
   try {
     const db = req.app.locals.pool;
+    if (!(await hasAnyManagementAccess(db, req.auth.accountId)))
+      return res.status(403).json({ message: "Only managers can search for players." });
     const result = await db.query(
-      `SELECT id, email, display_name
+      `SELECT id, display_name
        FROM accounts
        WHERE id <> $2
-         AND (email ILIKE ('%' || $1 || '%') OR display_name ILIKE ('%' || $1 || '%'))
-       ORDER BY COALESCE(display_name, email) ASC
+         AND (lower(btrim(email)) = lower($1) OR strpos(lower(display_name), lower($1)) > 0)
+       ORDER BY lower(btrim(email)) = lower($1) DESC, display_name, id
        LIMIT 10`,
       [query, req.auth.accountId],
     );
 
     return res.status(200).json({ accounts: result.rows.map(toAccountSearchDto) });
   } catch (error) {
-    console.error("Search accounts failed:", error);
+    console.error("Search accounts failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -181,7 +181,7 @@ export async function createTeamHandler(req, res) {
   } catch (error) {
     if (error.code === "23503")
       return res.status(400).json({ message: "Choose a format for this game." });
-    console.error("Create team failed:", error);
+    console.error("Create team failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -212,11 +212,11 @@ export async function getTeamHandler(req, res) {
     }
 
     const membersResult = await db.query(
-      `SELECT tm.account_id, tm.team_id, tm.role, tm.lineup_role, a.email, a.display_name
+      `SELECT tm.account_id, tm.team_id, tm.role, tm.lineup_role, a.display_name
        FROM team_memberships tm
        JOIN accounts a ON a.id = tm.account_id
        WHERE tm.team_id = $1
-       ORDER BY COALESCE(a.display_name, a.email) ASC`,
+       ORDER BY a.display_name, a.id`,
       [teamId],
     );
 
@@ -225,7 +225,7 @@ export async function getTeamHandler(req, res) {
       members: membersResult.rows.map(toMembershipDto),
     });
   } catch (error) {
-    console.error("Get team failed:", error);
+    console.error("Get team failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -302,7 +302,7 @@ export async function updateTeamHandler(req, res) {
   } catch (error) {
     if (error.code === "23503")
       return res.status(400).json({ message: "Choose a format for this game." });
-    console.error("Update team failed:", error);
+    console.error("Update team failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -330,65 +330,7 @@ export async function deleteTeamHandler(req, res) {
 
     return res.status(200).json({ message: "Team deleted." });
   } catch (error) {
-    console.error("Delete team failed:", error);
-    return res.status(500).json({ message: "Internal server error." });
-  }
-}
-
-export async function addTeamMemberHandler(req, res) {
-  const teamId = Number(req.params.teamId);
-  const { accountId, role } = req.body ?? {};
-
-  if (!Number.isInteger(teamId) || !Number.isInteger(accountId) || !TEAM_ROLES.includes(role)) {
-    return res.status(400).json({ message: "teamId, accountId, and valid role are required." });
-  }
-
-  try {
-    const db = req.app.locals.pool;
-    const canManage = await hasTeamManagementAccess(db, req.auth.accountId, teamId);
-    if (!canManage) {
-      return res.status(403).json({
-        message: "Only team owners/managers can add or invite players.",
-      });
-    }
-
-    if (ELEVATED_ROLES.includes(role)) {
-      const isAdmin = await hasTeamAdminAccess(db, req.auth.accountId, teamId);
-      if (!isAdmin) {
-        return res.status(403).json({
-          message: "Only team admins can assign manager/admin roles.",
-        });
-      }
-    }
-
-    const existingMembershipResult = await db.query(
-      `SELECT role
-       FROM team_memberships
-       WHERE account_id = $1 AND team_id = $2
-       LIMIT 1`,
-      [accountId, teamId],
-    );
-
-    if (existingMembershipResult.rowCount > 0) {
-      return res.status(409).json({
-        message: "Member already exists on this team. Use role update endpoint.",
-      });
-    }
-
-    const result = await db.query(
-      `INSERT INTO team_memberships (account_id, team_id, role)
-       VALUES ($1, $2, $3)
-       RETURNING account_id, team_id, role`,
-      [accountId, teamId, role],
-    );
-
-    return res.status(201).json({ membership: toMembershipDto(result.rows[0]) });
-  } catch (error) {
-    if (error?.code === "23505") {
-      return res.status(409).json({ message: "Membership already exists." });
-    }
-
-    console.error("Add team member failed:", error);
+    console.error("Delete team failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -439,10 +381,14 @@ export async function createTeamInvitationHandler(req, res) {
     const result = await db.query(
       `INSERT INTO team_invitations
        (team_id, invited_account_id, invited_by_account_id, role, status)
-       VALUES ($1, $2, $3, $4, 'pending')
+       SELECT $1, $2, $3, $4::team_role, 'pending' FROM team_memberships m
+       WHERE m.team_id=$1 AND m.account_id=$3 AND (m.role='admin' OR
+         (m.role='manager' AND $4::team_role NOT IN ('manager','admin'))) FOR SHARE
        RETURNING id, team_id, invited_account_id, invited_by_account_id, role, status, created_at`,
       [teamId, accountId, req.auth.accountId, role],
     );
+    if (!result.rowCount)
+      return res.status(403).json({ message: "You can no longer send this invitation." });
 
     const decorated = await db.query(
       `SELECT ti.id, ti.team_id, t.name AS team_name, ti.invited_account_id,
@@ -459,7 +405,7 @@ export async function createTeamInvitationHandler(req, res) {
       return res.status(409).json({ message: "Pending invite already exists." });
     }
 
-    console.error("Create team invitation failed:", error);
+    console.error("Create team invitation failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -480,7 +426,7 @@ export async function listMyTeamInvitationsHandler(req, res) {
 
     return res.status(200).json({ invitations: result.rows.map(toTeamInvitationDto) });
   } catch (error) {
-    console.error("List team invitations failed:", error);
+    console.error("List team invitations failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -515,35 +461,38 @@ export async function respondToTeamInvitationHandler(req, res) {
       return res.status(409).json({ message: "Only pending invitations can be answered." });
     }
 
-    if (decision === "accepted") {
-      await db.query(
-        `INSERT INTO team_memberships (account_id, team_id, role)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (account_id, team_id) DO NOTHING`,
-        [req.auth.accountId, invitation.team_id, invitation.role],
-      );
-    }
-
-    const updatedResult = await db.query(
-      `UPDATE team_invitations
-       SET status = $2
-       WHERE id = $1
-       RETURNING id, team_id, invited_account_id, invited_by_account_id, role, status, created_at`,
-      [invitationId, decision],
+    // Resolve the invitation and create membership in one atomic statement.
+    const result = await db.query(
+      `WITH authorized AS (
+         SELECT 1 FROM team_memberships m
+         WHERE m.team_id = $4 AND m.account_id = $5
+           AND (m.role = 'admin' OR (m.role = 'manager' AND $6::team_role NOT IN ('admin','manager')))
+         FOR SHARE
+       ), answered AS (
+         UPDATE team_invitations SET status = $2
+         WHERE id = $1 AND invited_account_id = $3 AND status = 'pending'
+           AND ($2 = 'declined' OR EXISTS(SELECT FROM authorized))
+         RETURNING *
+       ), joined AS (
+         INSERT INTO team_memberships(account_id,team_id,role)
+         SELECT invited_account_id,team_id,role FROM answered WHERE status = 'accepted'
+         ON CONFLICT (account_id,team_id) DO NOTHING
+       )
+       SELECT a.*, t.name AS team_name FROM answered a JOIN teams t ON t.id = a.team_id`,
+      [
+        invitationId,
+        decision,
+        req.auth.accountId,
+        invitation.team_id,
+        invitation.invited_by_account_id,
+        invitation.role,
+      ],
     );
-
-    const decorated = await db.query(
-      `SELECT ti.id, ti.team_id, t.name AS team_name, ti.invited_account_id,
-              ti.invited_by_account_id, ti.role, ti.status, ti.created_at
-       FROM team_invitations ti
-       JOIN teams t ON t.id = ti.team_id
-       WHERE ti.id = $1`,
-      [updatedResult.rows[0].id],
-    );
-
-    return res.status(200).json({ invitation: toTeamInvitationDto(decorated.rows[0]) });
+    if (!result.rowCount)
+      return res.status(409).json({ message: "This invitation is no longer active." });
+    return res.status(200).json({ invitation: toTeamInvitationDto(result.rows[0]) });
   } catch (error) {
-    console.error("Respond to team invitation failed:", error);
+    console.error("Respond to team invitation failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -606,15 +555,30 @@ export async function updateTeamMemberRoleHandler(req, res) {
     const result = await db.query(
       `UPDATE team_memberships
        SET role = $3, lineup_role = CASE WHEN $4 THEN $5 ELSE lineup_role END
-       WHERE team_id = $1 AND account_id = $2
+       WHERE team_id = $1 AND account_id = $2 AND role = $6
+       AND EXISTS (SELECT FROM team_memberships actor
+         WHERE actor.team_id = $1 AND actor.account_id = $7
+         AND (actor.role='admin' OR (actor.role='manager' AND NOT $8::boolean)) FOR SHARE)
        RETURNING account_id, team_id, role, lineup_role`,
-      [teamId, accountId, role, lineupRole !== undefined, lineupRole ?? null],
+      [
+        teamId,
+        accountId,
+        role,
+        lineupRole !== undefined,
+        lineupRole ?? null,
+        currentRole,
+        req.auth.accountId,
+        roleChangeTouchesElevated,
+      ],
     );
+    if (!result.rowCount)
+      return res.status(409).json({ message: "Team roles changed. Refresh the roster." });
 
     await publishRealtimeEvent({ type: "lineup:updated", teamId });
     return res.status(200).json({ membership: toMembershipDto(result.rows[0]) });
   } catch (error) {
-    console.error("Update team member role failed:", error);
+    if (error.code === "AX001")
+      return res.status(409).json({ message: "Assign another team admin first." });
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -667,8 +631,12 @@ export async function removeTeamMemberHandler(req, res) {
     const result = await db.query(
       `DELETE FROM team_memberships
        WHERE team_id = $1 AND account_id = $2
+         AND EXISTS (SELECT FROM team_memberships actor
+           WHERE actor.team_id=$1 AND actor.account_id=$3 AND (
+             actor.role='admin' OR (actor.role='manager' AND team_memberships.role NOT IN ('admin','manager'))
+           ) FOR SHARE)
        RETURNING account_id, team_id, role`,
-      [teamId, accountId],
+      [teamId, accountId, req.auth.accountId],
     );
 
     if (result.rowCount === 0) {
@@ -677,7 +645,8 @@ export async function removeTeamMemberHandler(req, res) {
 
     return res.status(200).json({ message: "Member removed." });
   } catch (error) {
-    console.error("Remove team member failed:", error);
+    if (error.code === "AX001")
+      return res.status(409).json({ message: "Assign another team admin first." });
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -714,7 +683,8 @@ export async function leaveTeamHandler(req, res) {
 
     return res.status(200).json({ message: "You left the team." });
   } catch (error) {
-    console.error("Leave team failed:", error);
+    if (error.code === "AX001")
+      return res.status(409).json({ message: "Assign another team admin first." });
     return res.status(500).json({ message: "Internal server error." });
   }
 }

@@ -1,6 +1,5 @@
 "use client";
 
-import { getAuthToken } from "@/lib/auth/token";
 import { io, type Socket } from "socket.io-client";
 
 export type RealtimeEvent = {
@@ -63,7 +62,7 @@ function connectRealtime() {
   const { baseUrl, path } = getSocketConfig();
   socket = io(baseUrl, {
     path,
-    auth: baseUrl === window.location.origin ? { token: getAuthToken() } : undefined,
+    withCredentials: true,
     transports: ["websocket"],
   });
 

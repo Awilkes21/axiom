@@ -16,7 +16,7 @@ function serializeError(error) {
 
   return {
     name: error.name,
-    message: error.message,
+    message: process.env.NODE_ENV === "production" ? undefined : error.message,
     stack: process.env.NODE_ENV === "production" ? undefined : error.stack,
   };
 }

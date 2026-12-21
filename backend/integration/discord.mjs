@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import test from "node:test";
 import request from "supertest";
-import jwt from "jsonwebtoken";
+import { issueSession } from "../src/services/sessions.js";
 import { runDiscordBatch } from "../src/services/discord-worker.js";
 
 test("Discord permissions, private settings and delivery for a full booking lifecycle", async () => {
@@ -30,7 +30,7 @@ test("Discord permissions, private settings and delivery for a full booking life
       randomUUID() + "@example.test",
     );
     const base = "/teams/" + host + "/discord";
-    const token = jwt.sign({ sub: String(user) }, app.locals.jwtSecret);
+    const token = await issueSession(app.locals, user, "test");
     const secret = "x".repeat(60);
     const hook = "https://discord.com/api/webhooks/";
     const scheduleId = "111111111111111111",

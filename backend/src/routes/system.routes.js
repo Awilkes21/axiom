@@ -10,7 +10,7 @@ router.get("/health", healthHandler);
 router.get("/ready", async (req, res) => {
   res.set("Cache-Control", "no-store");
   try {
-    await req.app.locals.pool.query("SELECT scheduled_at FROM scrims LIMIT 0");
+    await req.app.locals.pool.query("SELECT s.scheduled_at, a.expires_at FROM scrims s, auth_sessions a LIMIT 0");
     res.json({ status: "ready", release: process.env.RELEASE ?? "local" });
   } catch {
     res.status(503).json({ status: "unavailable" });

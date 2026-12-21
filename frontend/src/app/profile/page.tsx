@@ -6,8 +6,7 @@ import { useClock } from "@/components/layout/local-clock";
 import { useAction } from "@/hooks/use-request";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useBackendHealth } from "@/hooks/use-backend-health";
-import { updateCurrentUser } from "@/lib/api/endpoints";
-import { clearAuthToken } from "@/lib/auth/token";
+import { updateCurrentUser, logout } from "@/lib/api/endpoints";
 import { Title, Problem } from "@/components/ui";
 import type { User } from "@/types/domain";
 
@@ -28,10 +27,17 @@ function Settings({ user }: { user: User }) {
     timezone: user.timezone ?? "",
     bio: user.bio ?? "",
   });
+  const [currentPassword, confirmWith] = useState("");
   const [password, write] = useState(""),
     [confirmation, retype] = useState("");
   const { busy, error, run, fail } = useAction();
   const changed = fields.filter((k) => values[k] !== (user[k] ?? ""));
+  const sensitive = changed.includes("email") || !!password;
+  function leave() {
+    localStorage.removeItem("axiom.team");
+    localStorage.setItem("axiom.sessionChanged", String(Date.now()));
+    location.replace("/login");
+  }
   const dirty = !!(changed.length || password || confirmation);
   useUnsavedChanges(dirty && !busy);
   return (
@@ -47,9 +53,7 @@ function Settings({ user }: { user: User }) {
           disabled={busy}
           onClick={() => {
             if (dirty && !confirm("Discard changes and sign out?")) return;
-            clearAuthToken();
-            localStorage.removeItem("axiom.team");
-            location.assign("/login");
+            void run(logout, leave);
           }}
         >
           Sign out
@@ -63,8 +67,14 @@ function Settings({ user }: { user: User }) {
             if (password !== confirmation) return fail("Passwords do not match.");
             const patch = Object.fromEntries(changed.map((k) => [k, values[k].trim()]));
             void run(
-              () => updateCurrentUser({ ...patch, ...(password ? { password } : {}) }),
+              () =>
+                updateCurrentUser({
+                  ...patch,
+                  ...(sensitive ? { currentPassword } : {}),
+                  ...(password ? { password } : {}),
+                }),
               ({ user: updated }) => {
+                if (sensitive) return leave();
                 set({
                   ...values,
                   ...Object.fromEntries(fields.map((k) => [k, updated[k] ?? ""])),
@@ -110,8 +120,8 @@ function Settings({ user }: { user: User }) {
                 <input
                   type="password"
                   autoComplete="new-password"
-                  minLength={8}
-                  placeholder="At least 8 characters"
+                  minLength={15}
+                  placeholder="At least 15 characters"
                   value={password}
                   onChange={(e) => write(e.target.value)}
                 />
@@ -128,6 +138,19 @@ function Settings({ user }: { user: User }) {
               </label>
             </div>
           </details>
+          {sensitive && (
+            <label>
+              Current password
+              <input
+                type="password"
+                autoComplete="current-password"
+                required
+                value={currentPassword}
+                onChange={(e) => confirmWith(e.target.value)}
+              />
+              <small>Changing your email or password signs you out on all devices.</small>
+            </label>
+          )}
           <Problem text={error} />
           <div>
             <button disabled={!dirty || busy} className="primary">

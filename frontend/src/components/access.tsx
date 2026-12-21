@@ -7,7 +7,6 @@ import { Brand, Problem } from "@/components/ui";
 import { useAction } from "@/hooks/use-request";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { loginUser, signupUser } from "@/lib/api/endpoints";
-import { setAuthToken } from "@/lib/auth/token";
 import "./access.css";
 
 export function Access({ signup = false }: { signup?: boolean }) {
@@ -49,8 +48,9 @@ export function Access({ signup = false }: { signup?: boolean }) {
                 signup
                   ? signupUser(email.trim(), password, name.trim())
                   : loginUser(email.trim(), password),
-              ({ token }) => {
-                setAuthToken(token);
+              () => {
+                localStorage.removeItem("axiom.jwt");
+                localStorage.setItem("axiom.sessionChanged", String(Date.now()));
                 router.replace(safe);
               },
             );
@@ -85,11 +85,11 @@ export function Access({ signup = false }: { signup?: boolean }) {
               required
               type="password"
               autoComplete={signup ? "new-password" : "current-password"}
-              minLength={signup ? 8 : 1}
+              minLength={signup ? 15 : 1}
               value={password}
               onChange={(e) => write(e.target.value)}
             />
-            {signup && <small>Use at least 8 characters.</small>}
+            {signup && <small>Use at least 15 characters.</small>}
           </label>
           <Problem text={error} />
           <button className="primary" disabled={busy}>

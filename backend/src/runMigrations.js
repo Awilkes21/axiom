@@ -3,12 +3,13 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import pool from "./db.js";
+import { grantRuntimeAccess } from "./runtimeRole.js";
 
 const directory = fileURLToPath(new URL("../migrations/", import.meta.url));
 
 // The original migrations support replay on an existing installation. Adopt
 // those databases once, then require all further schema changes to append.
-export async function runMigrations(db = pool, folder = directory) {
+export async function runMigrations(db = pool, folder = directory, runtimePassword) {
   const files = fs.readdirSync(folder).filter((name) => name.endsWith(".sql")).sort();
   if (!files.length) throw new Error("No migrations found");
   const client = await db.connect();
@@ -39,6 +40,7 @@ export async function runMigrations(db = pool, folder = directory) {
         file, checksum,
       ]);
     }
+    if (runtimePassword !== undefined) await grantRuntimeAccess(client, runtimePassword);
     await client.query("COMMIT");
     console.log("Schema current through", files.at(-1));
   } catch (error) {
@@ -51,7 +53,7 @@ export async function runMigrations(db = pool, folder = directory) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    await runMigrations();
+    await runMigrations(pool, directory, process.env.DB_APP_PASSWORD);
   } catch (error) {
     console.error("Migration failed", error.code ?? error.message);
     process.exitCode = 1;

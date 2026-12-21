@@ -121,7 +121,7 @@ export async function listConversationsHandler(req, res) {
       conversations: result.rows.map((row) => toConversationDto(row, accountTeamIds)),
     });
   } catch (error) {
-    console.error("List conversations failed:", error);
+    console.error("List conversations failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -157,7 +157,7 @@ export async function createConversationHandler(req, res) {
 
     return res.status(201).json({ conversationId: conversation.id });
   } catch (error) {
-    console.error("Create conversation failed:", error);
+    console.error("Create conversation failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -191,7 +191,7 @@ export async function listConversationMessagesHandler(req, res) {
 
     return res.status(200).json({ messages: result.rows.map(toMessageDto) });
   } catch (error) {
-    console.error("List conversation messages failed:", error);
+    console.error("List conversation messages failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -255,7 +255,7 @@ export async function createConversationMessageHandler(req, res) {
 
     return res.status(201).json({ message: toMessageDto(decorated.rows[0]) });
   } catch (error) {
-    console.error("Create conversation message failed:", error);
+    console.error("Create conversation message failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }

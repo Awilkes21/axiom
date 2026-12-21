@@ -1,32 +1,35 @@
 import jwt from "jsonwebtoken";
+import { readSession } from "../services/sessions.js";
 
-function getBearerToken(authorizationHeader) {
-  if (!authorizationHeader || typeof authorizationHeader !== "string") {
-    return null;
-  }
-
-  if (!authorizationHeader.startsWith("Bearer ")) {
-    return null;
-  }
-
-  return authorizationHeader.slice("Bearer ".length).trim();
-}
-
-export function requireAuth(req, res, next) {
-  const token = getBearerToken(req.headers.authorization);
-
+export async function requireAuth(req, res, next) {
+  const authorization = req.get("Authorization");
+  const token = authorization ? /^Bearer (\S+)$/.exec(authorization)?.[1] : readSession(req);
   if (!token) {
     return res.status(401).json({ message: "Authorization token is required." });
   }
 
+  const { pool, jwtSecret, sessions } = req.app.locals;
+  const reject = () => res.status(401).json({ message: "Invalid or expired token." });
+  let decoded;
   try {
-    const decoded = jwt.verify(token, req.app.locals.jwtSecret);
-    req.auth = {
-      accountId: Number(decoded.sub),
-      email: decoded.email,
-    };
-    return next();
+    decoded = jwt.verify(token, jwtSecret, { algorithms: ["HS256"] });
   } catch {
-    return res.status(401).json({ message: "Invalid or expired token." });
+    return reject();
   }
+  const accountId = Number(decoded.sub);
+  if (
+    !Number.isSafeInteger(accountId) ||
+    accountId <= 0 ||
+    !Number.isInteger(decoded.exp) ||
+    typeof decoded.jti !== "string" ||
+    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(decoded.jti)
+  )
+    return reject();
+  try {
+    if (!(await sessions.active(pool, accountId, decoded.jti))) return reject();
+  } catch {
+    return res.status(503).json({ message: "Could not verify your session. Try again shortly." });
+  }
+  req.auth = { accountId, sessionId: decoded.jti };
+  return next();
 }

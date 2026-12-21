@@ -41,3 +41,51 @@ test("release proxy, authentication and team subscriptions", { timeout: 20000 },
     client.disconnect();
   }
 });
+
+test(
+  "browser session authenticates through Nginx and revokes live subscriptions",
+  { timeout: 20000 },
+  async () => {
+    const origin = "http://nginx";
+    const headers = {
+      "Content-Type": "application/json",
+      Origin: "http://127.0.0.1:18080",
+      "X-Axiom-Client": "web",
+    };
+    const post = (path, body) =>
+      fetch(origin + "/api" + path, { method: "POST", headers, body: JSON.stringify(body) });
+    const signup = await post("/auth/signup", {
+      email: randomUUID() + "@example.test",
+      password: randomUUID(),
+    });
+    assert.equal(signup.status, 201);
+    assert.equal((await signup.json()).token, undefined);
+    assert.equal(signup.headers.get("x-frame-options"), "DENY");
+    assert.equal(signup.headers.get("cache-control"), "no-store");
+    headers.Cookie = signup.headers.get("set-cookie").split(";")[0];
+    const { games } = await (await fetch(origin + "/api/games")).json();
+    const create = await post("/teams", { name: "Private practice", titleId: games[0].id });
+    assert.equal(create.status, 201);
+    const { team } = await create.json();
+    const client = io(origin, {
+      path: "/ws/socket.io",
+      transports: ["websocket"],
+      extraHeaders: { Origin: headers.Origin, Cookie: headers.Cookie },
+      reconnection: false,
+    });
+    const subscribe = () =>
+      new Promise((resolve, reject) => {
+        client.once("connect_error", reject);
+        client.once("subscription:updated", (event) => resolve(event.teamIds));
+        client.emit("subscribe", { teamIds: [team.id] });
+      });
+    try {
+      assert.deepEqual(await subscribe(), [team.id]);
+      const logout = await post("/auth/logout", {});
+      assert.equal(logout.status, 200);
+      assert.deepEqual(await subscribe(), []);
+    } finally {
+      client.disconnect();
+    }
+  },
+);

@@ -14,6 +14,8 @@ export async function publishRealtimeEvent(event) {
   try {
     const response = await fetch(eventsUrl, {
       method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(6500),
       headers,
       body: JSON.stringify(event),
     });

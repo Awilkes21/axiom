@@ -166,7 +166,7 @@ function Schedule({
   );
   const matches = feed.data?.scrims ?? [];
   const active = matches.filter((m) => m.status !== "canceled");
-  const requests = active.filter((m) => incoming(m, team.id));
+  const requests = active.filter((m) => manages(role) && incoming(m, team.id));
   const date = plusDays(start, index);
   const list = onDay(matches, date);
   const match =
@@ -859,7 +859,7 @@ function Match({
                 time(clash.scheduledAt)}
         </p>
       )}
-      {role && invite && !expired && !m.offer && (
+      {manages(role) && invite && !expired && !m.offer && (
         <div className="actions">
           <button disabled={busy || blocked} className="primary" onClick={() => act("accepted")}>
             Accept invite

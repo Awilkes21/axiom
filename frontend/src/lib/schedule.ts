@@ -143,7 +143,7 @@ export function manages(role?: string) {
   return role === "admin" || role === "manager";
 }
 export function playerName(m: TeamMember) {
-  return m.displayName || m.email || "Member " + m.accountId;
+  return m.displayName || "Member " + m.accountId;
 }
 export function incoming(match: CalendarScrim, id: number) {
   return match.status === "pending" && match.requestedByTeamId !== id;

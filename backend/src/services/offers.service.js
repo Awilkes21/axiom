@@ -14,7 +14,7 @@ export function offerError(error, res) {
     return res
       .status(409)
       .json({ message: "A team has a booking conflict. The original schedule is unchanged." });
-  console.error("Practice offer failed", error);
+  console.error("Practice offer failed", error?.code ?? "unexpected");
   return res.status(500).json({ message: "Could not save this offer." });
 }
 

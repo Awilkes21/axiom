@@ -16,24 +16,30 @@ import type {
 } from "@/types/domain";
 
 export function loginUser(email: string, password: string) {
-  return apiFetch<{ token: string; user: User }>("/auth/login", {
+  return apiFetch<{ user: User }>("/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
 }
 
 export function signupUser(email: string, password: string, displayName?: string) {
-  return apiFetch<{ token: string; user: User }>("/auth/signup", {
+  return apiFetch<{ user: User }>("/auth/signup", {
     method: "POST",
     body: JSON.stringify({ email, password, displayName: displayName?.trim() || null }),
   });
 }
 
-export function getCurrentUser() {
-  return apiFetch<{ user: User }>("/profile", {
+export function logout() {
+  return apiFetch<{ message: string }>("/auth/logout", {
+    method: "POST",
     auth: true,
     redirectOnUnauthorized: true,
   });
+}
+
+export async function getCurrentUser() {
+  const result = await apiFetch<{ user: User }>("/profile", { auth: true });
+  return result.error?.status === 401 ? { data: { user: undefined }, error: null } : result;
 }
 
 export function updateCurrentUser(payload: {
@@ -43,6 +49,7 @@ export function updateCurrentUser(payload: {
   timezone?: string;
   discordHandle?: string;
   password?: string;
+  currentPassword?: string;
 }) {
   return apiFetch<{ user: User }>("/profile", {
     method: "PATCH",
@@ -75,22 +82,6 @@ export function updateTeam(
     redirectOnUnauthorized: true,
     body: JSON.stringify(payload),
   });
-}
-
-export function addTeamMember(
-  teamId: number,
-  accountId: number,
-  role: "player" | "sub" | "coach" | "manager" | "admin",
-) {
-  return apiFetch<{ membership: { accountId: number; teamId: number; role: string } }>(
-    `/teams/${teamId}/members`,
-    {
-      method: "POST",
-      auth: true,
-      redirectOnUnauthorized: true,
-      body: JSON.stringify({ accountId, role }),
-    },
-  );
 }
 
 export function createTeamInvitation(

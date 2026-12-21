@@ -20,6 +20,7 @@ services:
       context: ./backend
       target: development
     environment:
+      TEST_RUNTIME_URL: postgres://axiom_app:${DB_APP_PASSWORD}@db:5432/axiom
       TEST_DATABASE_URL: postgres://axiom:only-for-isolated-ci@db:5432/axiom
       LOG_LEVEL: error
   websocket-tests:

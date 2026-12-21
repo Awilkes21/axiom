@@ -1,3 +1,6 @@
+import { randomBytes } from "node:crypto";
+import { sessions } from "./services/sessions.js";
+import { browserSecurity } from "./middleware/security.js";
 import express from "express";
 import discordRoutes from "./routes/discord.routes.js";
 import cors from "cors";
@@ -14,12 +17,29 @@ import messagesRoutes from "./routes/messages.routes.js";
 import { requestLogger } from "./middleware/requestLogger.js";
 
 const FRONTEND_ORIGIN = process.env.FRONTEND_ORIGIN || "http://localhost:3001";
-const DEFAULT_JWT_SECRET = process.env.JWT_SECRET || "dev-secret";
+const configured = process.env.JWT_SECRET;
+if (process.env.NODE_ENV === "production") {
+  if (!configured || configured.trim().length < 32)
+    throw new Error("Set a strong JWT_SECRET of at least 32 characters.");
+  if (
+    !process.env.FRONTEND_ORIGIN ||
+    new URL(FRONTEND_ORIGIN).origin !== FRONTEND_ORIGIN ||
+    (!/^https:\/\//.test(FRONTEND_ORIGIN) &&
+      !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(FRONTEND_ORIGIN))
+  )
+    throw new Error("Set FRONTEND_ORIGIN to the public HTTPS origin.");
+}
 
 const app = express();
 
 app.locals.pool = pool;
-app.locals.jwtSecret = DEFAULT_JWT_SECRET;
+app.locals.sessions = sessions;
+app.locals.jwtSecret =
+  configured?.trim().length >= 32 ? configured : randomBytes(32).toString("hex");
+app.disable("x-powered-by");
+if (process.env.TRUST_PROXY_HOPS === "2") app.set("trust proxy", 2);
+app.use(requestLogger);
+app.use(browserSecurity(FRONTEND_ORIGIN));
 
 app.use(
   cors({
@@ -28,7 +48,6 @@ app.use(
   }),
 );
 app.use(express.json());
-app.use(requestLogger);
 
 app.use(systemRoutes);
 app.use(authRoutes);
@@ -40,5 +59,13 @@ app.use(discoveryRoutes);
 app.use(scrimMarketplaceRoutes);
 app.use(messagesRoutes);
 app.use(gamesRoutes);
+
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  if (error.status === 413) return res.status(413).json({ message: "Request too large." });
+  if (error.status >= 400 && error.status < 500)
+    return res.status(error.status).json({ message: "Invalid request." });
+  return res.status(500).json({ message: "Internal server error." });
+});
 
 export default app;

@@ -3,7 +3,6 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { ChevronDown, X, UserRound } from "lucide-react";
-import { getAuthToken } from "@/lib/auth/token";
 import { getGames, getMyTeams, getCurrentUser } from "@/lib/api/endpoints";
 import { setRealtimeTeamSubscriptions } from "@/lib/realtime/events";
 import { useRealtimeEvents } from "@/hooks/use-realtime-events";
@@ -44,19 +43,25 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
     params = useSearchParams(),
     router = useRouter();
 
-  const [signed, setSigned] = useState<boolean>();
   const [saved, setSaved] = useState(0);
   const [notice, tell] = useState("");
   const catalog = useRequest("games", getGames);
-  const profile = useRequest(signed ? "user" : null, getCurrentUser);
+  const profile = useRequest<{ user?: User }>("user", getCurrentUser);
+  const signed = !!profile.data?.user;
   const memberships = useRequest(signed ? "teams" : null, getMyTeams);
   useEffect(() => {
-    const active = !!getAuthToken();
-    setSigned(active);
+    localStorage.removeItem("axiom.jwt");
+    const reload = (event: StorageEvent) => {
+      if (event.key === "axiom.sessionChanged") location.reload();
+    };
+    window.addEventListener("storage", reload);
+    return () => window.removeEventListener("storage", reload);
+  }, []);
+  useEffect(() => {
     setSaved(Number(localStorage.getItem(preference)));
-    if (path !== "/" && !active)
+    if (path !== "/" && profile.data && !signed)
       router.replace("/login?redirect=" + encodeURIComponent(path + window.location.search));
-  }, [path, router]);
+  }, [path, router, signed, profile.data]);
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => tell(""), 4200);
@@ -82,7 +87,7 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
     }
   }, [teamId, team?.id]);
   const game = games.find((g) => g.id === (title || team?.titleId));
-  if (signed === undefined || (!signed && path !== "/")) return <Loading />;
+  if (profile.loading || (!profile.error && !signed && path !== "/")) return <Loading />;
   const user = profile.data?.user;
   function remember(id: number) {
     localStorage.setItem(preference, String(id));

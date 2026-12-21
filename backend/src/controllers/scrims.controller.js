@@ -103,7 +103,7 @@ export async function createScrimHandler(req, res) {
     return res.status(201).json({ scrim, count: result.rowCount });
   } catch (error) {
     if (error.code === "23P01") return bookingConflict(res);
-    console.error("Create scrim failed:", error);
+    console.error("Create scrim failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -151,7 +151,7 @@ export async function listScrimsHandler(req, res) {
 
     return res.status(200).json({ scrims: result.rows.map(toScrimDto) });
   } catch (error) {
-    console.error("List scrims failed:", error);
+    console.error("List scrims failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -263,7 +263,7 @@ export async function updateScrimHandler(req, res) {
     return res.status(200).json({ scrim });
   } catch (error) {
     if (error.code === "23P01") return bookingConflict(res);
-    console.error("Update scrim failed:", error);
+    console.error("Update scrim failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -326,7 +326,7 @@ export async function confirmScrimHandler(req, res) {
     if (error.code === "23P01") return bookingConflict(res);
     if (error.code === "P1201")
       return res.status(409).json({ message: "Review the active offer in My activity first." });
-    console.error("Confirm scrim failed:", error);
+    console.error("Confirm scrim failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -383,7 +383,7 @@ export async function cancelScrimHandler(req, res) {
 
     return res.status(200).json({ scrim });
   } catch (error) {
-    console.error("Cancel scrim failed:", error);
+    console.error("Cancel scrim failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -408,27 +408,27 @@ export async function respondToScrimInviteHandler(req, res) {
       return res.status(404).json({ message: "Scrim not found." });
     }
 
-    const isMemberOfTeam1 = await hasMembershipOnTeam(
+    const managesTeam1 = await hasTeamManagementAccess(
       db,
       req.auth.accountId,
       existingScrim.team1_id,
     );
-    const isMemberOfTeam2 = await hasMembershipOnTeam(
+    const managesTeam2 = await hasTeamManagementAccess(
       db,
       req.auth.accountId,
       existingScrim.team2_id,
     );
 
-    if (!isMemberOfTeam1 && !isMemberOfTeam2) {
+    if (!managesTeam1 && !managesTeam2) {
       return res.status(403).json({
-        message: "Only members of invited teams can respond to scrim invites.",
+        message: "Only managers of invited teams can respond to scrim invites.",
       });
     }
 
     if (existingScrim.requested_by_team_id) {
       const responderTeamIds = [
-        ...(isMemberOfTeam1 ? [existingScrim.team1_id] : []),
-        ...(isMemberOfTeam2 ? [existingScrim.team2_id] : []),
+        ...(managesTeam1 ? [existingScrim.team1_id] : []),
+        ...(managesTeam2 ? [existingScrim.team2_id] : []),
       ];
       const canRespondForOpponent = responderTeamIds.some(
         (responderTeamId) => responderTeamId !== existingScrim.requested_by_team_id,
@@ -466,7 +466,7 @@ export async function respondToScrimInviteHandler(req, res) {
     if (error.code === "23P01") return bookingConflict(res);
     if (error.code === "P1201")
       return res.status(409).json({ message: "Review the active offer in My activity first." });
-    console.error("Respond to scrim invite failed:", error);
+    console.error("Respond to scrim invite failed:", error?.code ?? "unexpected");
     return res.status(500).json({ message: "Internal server error." });
   }
 }
