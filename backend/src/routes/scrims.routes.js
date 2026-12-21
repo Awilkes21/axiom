@@ -9,8 +9,12 @@ import {
   updateScrimHandler,
 } from "../controllers/scrims.controller.js";
 
+import { managePractice, leaveLobby } from "../controllers/practice.controller.js";
 const router = Router();
+router.get("/practice/:kind/:id", requireAuth, managePractice);
+router.patch("/practice/:kind/:id", requireAuth, managePractice);
 
+router.post("/scrims/:scrimId/leave", requireAuth, leaveLobby);
 router.post("/scrims", requireAuth, createScrimHandler);
 router.get("/scrims", requireAuth, listScrimsHandler);
 router.patch("/scrims/:scrimId", requireAuth, updateScrimHandler);

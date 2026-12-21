@@ -12,6 +12,9 @@
   min-height: 36px;
   padding-inline: 12px;
 }
+.practice-form .pair {
+  align-items: start;
+}
 .practice .lineup-detail {
   border-top: 1px solid var(--line);
   padding-top: 16px;
@@ -35,16 +38,18 @@
 .practice aside p {
   margin-top: 6px;
 }
+.practice-tools input[type="number"] {
+  width: 95px;
+}
 .practice-tools select {
   width: 110px;
 }
 .practice .window-row {
   width: 100%;
   display: grid;
-  grid-template-columns: minmax(100px, 1.25fr) minmax(128px, 1.55fr) minmax(
-      95px,
-      1.2fr
-    ) 0.65fr minmax(82px, 1fr) 18px;
+  grid-template-columns:
+    minmax(100px, 1.25fr) minmax(128px, 1.55fr) minmax(95px, 1.2fr)
+    0.65fr minmax(82px, 1fr) 18px;
   text-align: left;
   gap: 10px;
   align-items: center;

@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowUpRight, UserPlus, Pencil, Settings2 } from "lucide-react";
 import { useWorkspace } from "@/components/layout/page-shell";
-import { Visibility } from "@/components/teams";
+import { Visibility, FormatFields, type FormatChoice } from "@/components/teams";
 import { AvailabilityEditor } from "@/components/calendar/availability-calendar";
 import { ScrimForm } from "@/components/calendar/scrim-form";
 import { useRequest, useAction } from "@/hooks/use-request";
+import { matchName } from "@/lib/practice";
 import { day, time, manages, playerName, midnight, localDate } from "@/lib/schedule";
 import {
   getTeamDetails,
@@ -54,6 +55,7 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
   );
   const canInvite =
     active &&
+    active.format.teamCount === 2 &&
     active.titleId === team.titleId &&
     manages(activeDetails.data?.members.find((m) => m.accountId === user?.id)?.role);
   const ownSchedule = useRequest(canInvite && active ? "mine:" + active.id : null, () =>
@@ -76,7 +78,7 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
         hint={
           <>
             <Link href="/teams">Teams</Link> / {games.find((g) => g.id === team.titleId)?.name} /{" "}
-            {team.visibility}
+            {team.format.name} · {team.format.lineupSize} per team · {team.visibility}
           </>
         }
       >
@@ -184,7 +186,7 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
                   key={m.id}
                 >
                   <div>
-                    <b>{m.opponent.name}</b>
+                    <b>{matchName(m)}</b>
                     <p className="muted">
                       {day(m.scheduledAt)} · {time(m.scheduledAt)}
                     </p>
@@ -226,6 +228,11 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
 }
 type EditorProps = { close: () => void; done: (text: string) => void };
 function Settings({ team, close, done }: { team: Team } & EditorProps) {
+  const { games } = useWorkspace();
+  const [practice, configure] = useState<FormatChoice>({
+    formatId: team.formatId,
+    lineupSize: team.lineupSize,
+  });
   const [name, edit] = useState(team.name),
     [visibility, set] = useState(team.visibility);
   const { busy, run, error } = useAction();
@@ -236,7 +243,7 @@ function Settings({ team, close, done }: { team: Team } & EditorProps) {
         onSubmit={(e) => {
           e.preventDefault();
           void run(
-            () => updateTeam(team.id, { name: name.trim(), visibility }),
+            () => updateTeam(team.id, { name: name.trim(), visibility, ...practice }),
             () => done("Team updated."),
           );
         }}
@@ -245,6 +252,11 @@ function Settings({ team, close, done }: { team: Team } & EditorProps) {
           Team name
           <input maxLength={100} value={name} onChange={(e) => edit(e.target.value)} required />
         </label>
+        <FormatFields
+          game={games.find((g) => g.id === team.titleId)}
+          value={practice}
+          change={configure}
+        />
         <Visibility value={visibility} change={set} />
         <Problem text={error} />
         <button className="primary" disabled={busy || !name.trim()}>

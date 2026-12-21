@@ -20,7 +20,16 @@ import {
 } from "@/lib/api/endpoints";
 import { day, localDate, manages, midnight, time, zone } from "@/lib/schedule";
 import type { ScrimPost, Team } from "@/types/domain";
-import { type Coverage, conflict, coverageFor, lineupSize, lineupLabel } from "@/lib/practice";
+import { ManagePractice } from "@/components/calendar/series-editor";
+import { LineupDetail } from "@/components/calendar/best-times";
+import {
+  type Coverage,
+  conflict,
+  coverageFor,
+  matchName,
+  formatLabel,
+  lineupLabel,
+} from "@/lib/practice";
 import "./market.css";
 
 export default function Marketplace() {
@@ -74,13 +83,21 @@ function Market({ team }: { team?: Team }) {
       (a) => a.scrimPostId === p.id && a.requestingTeamId === team?.id,
     );
   }
-  const coverage =
-    hours.data && details.data
-      ? coverageFor(details.data.members, hours.data, lineupSize(game?.name))
-      : undefined;
-  const lineups = new Map(posts.data?.posts.map((p) => [p.id, coverage?.(p.startsAt, p.endsAt)]));
+  const coverage = new Map<number, ReturnType<typeof coverageFor>>();
+  const lineups = new Map(
+    posts.data?.posts.map((p) => {
+      const size = p.format.lineupSize;
+      if (hours.data && details.data && !coverage.has(size))
+        coverage.set(size, coverageFor(details.data.members, hours.data, size));
+      return [p.id, coverage.get(size)?.(p.startsAt, p.endsAt)];
+    }),
+  );
   function blocked(p: ScrimPost) {
-    return p.hostBusy || conflict(matches, p.startsAt, p.endsAt)?.status === "confirmed";
+    return (
+      p.hostBusy ||
+      conflict(matches, p.startsAt, p.endsAt, mine ? (p.scrimId ?? undefined) : undefined)
+        ?.status === "confirmed"
+    );
   }
   function refresh() {
     posts.refresh();
@@ -101,7 +118,7 @@ function Market({ team }: { team?: Team }) {
       return (
         (!date || date === localDate(p.startsAt)) &&
         (!only || (lineups.get(p.id)?.ready && !blocked(p))) &&
-        [p.hostTeamName, p.notes, p.titleName]
+        [p.hostTeamName, p.notes, p.titleName, formatLabel(p.format)]
           .join(" ")
           .toLowerCase()
           .includes(q.trim().toLowerCase())
@@ -109,7 +126,14 @@ function Market({ team }: { team?: Team }) {
     })
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   const selected = list.find((p) => p.id === id) ?? list[0];
-  const clash = selected && conflict(matches, selected.startsAt, selected.endsAt);
+  const clash =
+    selected &&
+    conflict(
+      matches,
+      selected.startsAt,
+      selected.endsAt,
+      mine ? (selected.scrimId ?? undefined) : undefined,
+    );
   const lineup = selected && lineups.get(selected.id);
   const loading =
     posts.loading ||
@@ -149,10 +173,10 @@ function Market({ team }: { team?: Team }) {
           <div className="filters">
             <input
               type="search"
-              placeholder="Search team or notes"
+              placeholder="Search team, format or notes"
               value={q}
               onChange={(e) => search(e.target.value)}
-              aria-label="Search team or notes"
+              aria-label="Search team, format or notes"
             />
             <input
               type="date"
@@ -241,7 +265,12 @@ function Market({ team }: { team?: Team }) {
                   </span>
                   <span>
                     <b>{p.hostTeamName}</b>
-                    <small>{applied(p)?.status ?? p.titleName}</small>
+                    <small>
+                      {applied(p)?.status ?? p.format.name} ·{" "}
+                      {p.format.teamCount > 2
+                        ? p.teamCount + "/" + p.format.teamCount + " teams"
+                        : p.format.lineupSize + " per team"}
+                    </small>
                   </span>
                   <span className="mono">
                     {blocked(p) ? (
@@ -269,18 +298,33 @@ function Market({ team }: { team?: Team }) {
                   {selected.titleName}
                 </p>
               </div>
+              <small>
+                {formatLabel(selected.format)}
+                {selected.format.teamCount > 2 ? " · " + selected.teamCount + " joined" : ""}
+              </small>
+              {mine && (
+                <ManagePractice
+                  id={selected.id}
+                  kind="posts"
+                  series={!!selected.seriesId}
+                  refresh={refresh}
+                />
+              )}
               {selected.notes && <p className="note-body">{selected.notes}</p>}
               {lineup ? (
                 <div className="rule">
                   <b className={lineup.ready ? "accent" : ""}>{lineupLabel(lineup)}</b>
+                  {!lineup.ready && <LineupDetail lineup={lineup} />}
                   <p className="muted">
                     {lineup.ready
                       ? lineup.starters.length >= lineup.size
                         ? "Starters cover the full block."
                         : "Full block with substitutes."
-                      : "Short " +
-                        (lineup.size - lineup.starters.length - lineup.subs.length) +
-                        " for the full block."}
+                      : lineup.unanswered.length
+                        ? "Still waiting on player availability."
+                        : "Short " +
+                          (lineup.size - lineup.starters.length - lineup.subs.length) +
+                          " for the full block."}
                   </p>
                 </div>
               ) : (
@@ -306,7 +350,7 @@ function Market({ team }: { team?: Team }) {
               {clash && (
                 <p className="warn">
                   {clash.status === "confirmed" ? "Already booked" : "Pending invite"} ·{" "}
-                  {clash.opponent.name} at {time(clash.scheduledAt)}.
+                  {matchName(clash)} at {time(clash.scheduledAt)}.
                 </p>
               )}
               {manager && team ? (
@@ -422,7 +466,9 @@ function Applicants({
                       if (
                         confirm(
                           d === "accepted"
-                            ? "Confirm this scrim and decline other applicants?"
+                            ? post.teamCount + 1 < post.format.teamCount
+                              ? "Add this team and keep the lobby open?"
+                              : "Confirm this scrim and decline other applicants?"
                             : "Decline this application?",
                         )
                       )

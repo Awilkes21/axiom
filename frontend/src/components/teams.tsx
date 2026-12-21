@@ -27,7 +27,8 @@ export function TeamList({ game }: { game?: Game }) {
                 <div className="grow">
                   <h3>{t.name}</h3>
                   <small>
-                    {games.find((g) => g.id === t.titleId)?.name} · {t.visibility}
+                    {games.find((g) => g.id === t.titleId)?.name} · {t.format.name} ·{" "}
+                    {t.format.lineupSize} per team · {t.visibility}
                   </small>
                 </div>
                 <ChevronRight />
@@ -64,8 +65,60 @@ export function Visibility({
     </label>
   );
 }
+export type FormatChoice = Pick<Team, "lineupSize" | "formatId">;
+export function FormatFields({
+  game,
+  value,
+  change,
+}: {
+  game?: Game;
+  value: FormatChoice;
+  change: (v: FormatChoice) => void;
+}) {
+  const formats = game?.formats ?? [];
+  const selected = formats.find((f) => f.id === value.formatId) ?? formats[0];
+  return (
+    <div>
+      <div className="pair">
+        <label>
+          Practice format
+          <select
+            value={value.formatId ?? ""}
+            disabled={!formats.length}
+            onChange={(e) => change({ ...value, formatId: Number(e.target.value) || null })}
+          >
+            <option value="">{selected ? formats[0].name + " (default)" : "Open format"}</option>
+            {formats.map((f) => (
+              <option key={f.id} value={f.id!}>
+                {f.name} · {f.lineupSize} per team
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Lineup size
+          <input
+            type="number"
+            min={1}
+            max={2147483647}
+            placeholder={selected ? String(selected.lineupSize) : "Starter count"}
+            value={value.lineupSize ?? ""}
+            onChange={(e) =>
+              change({ ...value, lineupSize: e.target.value ? Number(e.target.value) : null })
+            }
+          />
+        </label>
+      </div>
+      <small>
+        {selected?.teamCount ?? 2} teams · {selected?.durationMinutes ?? 120} min · Leave size
+        blank to use {selected ? "the format default" : "your starters"}.
+      </small>
+    </div>
+  );
+}
 export function CreateTeam({ game, close }: { game?: Game; close: () => void }) {
   const { games, refresh, remember, notify } = useWorkspace();
+  const [practice, configure] = useState<FormatChoice>({});
   const [id, choose] = useState(game?.id ?? games[0]?.id),
     [name, edit] = useState(""),
     [visibility, set] = useState<Team["visibility"]>("private");
@@ -84,7 +137,7 @@ export function CreateTeam({ game, close }: { game?: Game; close: () => void }) 
         onSubmit={(e) => {
           e.preventDefault();
           void run(
-            () => createTeam(name.trim(), id, visibility),
+            () => createTeam(name.trim(), id, visibility, practice),
             ({ team }) => {
               remember(team.id);
               refresh();
@@ -97,7 +150,14 @@ export function CreateTeam({ game, close }: { game?: Game; close: () => void }) 
       >
         <label>
           Game
-          <select required value={id} onChange={(e) => choose(+e.target.value)}>
+          <select
+            required
+            value={id}
+            onChange={(e) => {
+              choose(+e.target.value);
+              configure({});
+            }}
+          >
             {games.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}
@@ -115,6 +175,7 @@ export function CreateTeam({ game, close }: { game?: Game; close: () => void }) 
             onChange={(e) => edit(e.target.value)}
           />
         </label>
+        <FormatFields game={games.find((g) => g.id === id)} value={practice} change={configure} />
         <Visibility value={visibility} change={set} />
         <Problem text={error} />
         <button disabled={busy || !name.trim() || !id} className="primary">

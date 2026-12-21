@@ -29,12 +29,10 @@ describe("Backend routes", () => {
   });
 
   it("POST /auth/signup should create account and return token", async () => {
-    app.locals.pool.query
-      .mockResolvedValueOnce({ rowCount: 0, rows: [] })
-      .mockResolvedValueOnce({
-        rowCount: 1,
-        rows: [{ id: 11, email: "new@example.com", display_name: "New User" }],
-      });
+    app.locals.pool.query.mockResolvedValueOnce({ rowCount: 0, rows: [] }).mockResolvedValueOnce({
+      rowCount: 1,
+      rows: [{ id: 11, email: "new@example.com", display_name: "New User" }],
+    });
 
     const res = await request(app).post("/auth/signup").send({
       email: "new@example.com",
@@ -284,7 +282,12 @@ describe("Backend routes", () => {
       .send({ name: "Team Neon 2", titleId: 2 });
 
     expect(res.statusCode).toBe(200);
-    expect(res.body.team).toEqual({ id: 3, name: "Team Neon 2", titleId: 2, visibility: "public" });
+    expect(res.body.team).toEqual({
+      id: 3,
+      name: "Team Neon 2",
+      titleId: 2,
+      visibility: "public",
+    });
   });
 
   it("POST /teams/:teamId/members should add a member", async () => {
@@ -320,7 +323,9 @@ describe("Backend routes", () => {
       .send({ accountId: 9, role: "coach" });
 
     expect(res.statusCode).toBe(409);
-    expect(res.body.message).toBe("Member already exists on this team. Use role update endpoint.");
+    expect(res.body.message).toBe(
+      "Member already exists on this team. Use role update endpoint.",
+    );
   });
 
   it("GET /accounts/search should return invite candidates", async () => {
@@ -1090,20 +1095,17 @@ describe("Backend routes", () => {
       });
 
     expect(res.statusCode).toBe(200);
-    expect(res.body.mine).toEqual([
-      "2026-03-01T18:00:00.000Z",
-      "2026-03-01T20:00:00.000Z",
-    ]);
-    expect(app.locals.pool.query).toHaveBeenCalledWith(
-      expect.stringContaining("DELETE FROM team_availability"),
-      [3, 7, "2026-03-01T00:00:00.000Z", "2026-03-08T00:00:00.000Z"],
-    );
+    expect(res.body.mine).toEqual(["2026-03-01T18:00:00.000Z", "2026-03-01T20:00:00.000Z"]);
     expect(app.locals.pool.query).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO team_availability"),
       [
         3,
         7,
-        ["2026-03-01T18:00:00.000Z", "2026-03-01T20:00:00.000Z"],
+        "2026-03-01T00:00:00.000Z",
+        "2026-03-08T00:00:00.000Z",
+        res.body.mine,
+        [true, true],
+        true,
       ],
     );
   });
@@ -1172,7 +1174,12 @@ describe("Backend routes", () => {
     app.locals.pool.query.mockResolvedValueOnce({
       rowCount: 2,
       rows: [
-        { id: 2, name: "Counter-Strike 2", short_name: "CS2" },
+        {
+          id: 2,
+          name: "Counter-Strike 2",
+          short_name: "CS2",
+          positions: ["entry-fragger", "awper", "rifler", "support", "igl"],
+        },
         { id: 1, name: "Valorant", short_name: "VAL" },
       ],
     });
@@ -1186,13 +1193,7 @@ describe("Backend routes", () => {
       name: "Counter-Strike 2",
       shortName: "CS2",
     });
-    expect(res.body.roles).toEqual([
-      "entry-fragger",
-      "awper",
-      "rifler",
-      "support",
-      "igl",
-    ]);
+    expect(res.body.roles).toEqual(["entry-fragger", "awper", "rifler", "support", "igl"]);
   });
 
   it("GET /games/:gameId/roles should return 404 for unknown slug", async () => {
@@ -1451,9 +1452,10 @@ describe("Backend routes", () => {
   });
 
   it("PATCH /scrim-applications/:applicationId/decision should accept application", async () => {
-    const client = {query: app.locals.pool.query, release: jest.fn()};
+    const client = { query: app.locals.pool.query, release: jest.fn() };
     app.locals.pool.connect = jest.fn().mockResolvedValue(client);
-    app.locals.pool.query.mockResolvedValueOnce({})
+    app.locals.pool.query
+      .mockResolvedValueOnce({})
       .mockResolvedValueOnce({
         rowCount: 1,
         rows: [
@@ -1743,6 +1745,3 @@ describe("Backend routes", () => {
     });
   });
 });
-
-
-

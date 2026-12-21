@@ -1,18 +1,52 @@
 export const games = [
   {
     name: "Valorant",
-    clubs: ["Daybreak", "Lantern", "Boreal", "Meridian", "Common Ground", "Night Watch", "High Water"],
-    practice: ["Ascent and Haven", "Bind defense", "Split and Lotus", "Pistol rounds into a full map"],
+    clubs: [
+      "Daybreak",
+      "Lantern",
+      "Boreal",
+      "Meridian",
+      "Common Ground",
+      "Night Watch",
+      "High Water",
+    ],
+    practice: [
+      "Ascent and Haven",
+      "Bind defense",
+      "Split and Lotus",
+      "Pistol rounds into a full map",
+    ],
   },
   {
     name: "Counter-Strike 2",
-    clubs: ["Foundry", "Copperline", "Grey Harbor", "Vanguard Red", "Sundial", "Breakwater", "Ironwood"],
+    clubs: [
+      "Foundry",
+      "Copperline",
+      "Grey Harbor",
+      "Vanguard Red",
+      "Sundial",
+      "Breakwater",
+      "Ironwood",
+    ],
     practice: ["Mirage and Nuke", "Inferno executes", "Ancient and Dust II", "Anubis retakes"],
   },
   {
     name: "League of Legends",
-    clubs: ["Pinecrest", "Foxglove", "Kingfisher", "Cobalt Union", "Riverbend", "Salt Lake", "Twin Oaks"],
-    practice: ["Fearless draft", "Blue side first", "Mid-game objective setups", "Red side first"],
+    clubs: [
+      "Pinecrest",
+      "Foxglove",
+      "Kingfisher",
+      "Cobalt Union",
+      "Riverbend",
+      "Salt Lake",
+      "Twin Oaks",
+    ],
+    practice: [
+      "Fearless draft",
+      "Blue side first",
+      "Mid-game objective setups",
+      "Red side first",
+    ],
   },
   {
     name: "Dota 2",
@@ -29,12 +63,28 @@ export const games = [
   },
   {
     name: "Overwatch 2",
-    clubs: ["Beacon", "Kingsway", "Roundhouse", "Empress", "Downtown", "Fire Tower", "Alpine Club"],
+    clubs: [
+      "Beacon",
+      "Kingsway",
+      "Roundhouse",
+      "Empress",
+      "Downtown",
+      "Fire Tower",
+      "Alpine Club",
+    ],
     practice: ["Control and Push", "King’s Row attack", "Escort map pool", "Lijiang and Midtown"],
   },
   {
     name: "Deadlock",
-    clubs: ["Parallax", "Redwood", "Nightingale", "Deep South", "Sixth Street", "West End", "Transit Club"],
+    clubs: [
+      "Parallax",
+      "Redwood",
+      "Nightingale",
+      "Deep South",
+      "Sixth Street",
+      "West End",
+      "Transit Club",
+    ],
     practice: ["Lane swaps", "Rotations after laning", "Full draft", "Objective fights"],
   },
 ];
@@ -44,7 +94,10 @@ export const people = {
     "Avery Chen",
     "Operations lead. I coordinate practices for six lineups and handle server bookings.",
   ],
-  blair: ["Blair Reed", "Scrim coordinator. Happy to host on East or Central and share replay codes."],
+  blair: [
+    "Blair Reed",
+    "Scrim coordinator. Happy to host on East or Central and share replay codes.",
+  ],
   jade: ["Jade Park", "Daybreak manager. Ask me about the weekend block or roster changes."],
   ren: ["Ren Torres", "Daybreak coach. I handle map prep and review after the second game."],
   kit: ["Kit Brooks", "Flex player for Daybreak. Available after class on weekdays."],
@@ -103,9 +156,8 @@ const last = [
   "Shin",
 ];
 
-export function roster(game, club) {
-  const roles = ["admin", "player", "player", "player", "player", "player"];
-  if (games[game].name === "Deadlock") roles.push("player");
+export function roster(game, club, size) {
+  const roles = ["admin", ...Array(size).fill("player")];
   if (club <= 1) roles.push("coach", "sub");
   if (club === 0) roles.push("manager");
 

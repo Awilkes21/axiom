@@ -7,7 +7,17 @@ export type User = {
   discordHandle: string | null;
 };
 
+export type PracticeFormat = {
+  id: number | null;
+  name: string;
+  lineupSize: number;
+  teamCount: number;
+  durationMinutes: number;
+};
 export type Team = {
+  formatId?: number | null;
+  lineupSize?: number | null;
+  format: PracticeFormat;
   id: number;
   name: string;
   titleId: number;
@@ -15,6 +25,8 @@ export type Team = {
 };
 
 export type Game = {
+  formats: PracticeFormat[];
+  artwork?: number | null;
   id: number;
   slug: string;
   name: string;
@@ -42,6 +54,11 @@ export type TeamDetails = {
 };
 
 export type CalendarScrim = {
+  seriesId?: string | null;
+  postId?: number | null;
+  hostTeamId: number;
+  participants: { id: number; name: string }[];
+  format: PracticeFormat;
   id: number;
   scheduledAt: string;
   endsAt: string;
@@ -57,6 +74,7 @@ export type CalendarScrim = {
 export type AvailabilitySlot = {
   startsAt: string;
   availableAccountIds: number[];
+  unavailableAccountIds: number[];
   availableCount: number;
   memberCount: number;
   allAvailable: boolean;
@@ -67,6 +85,9 @@ export type TeamAvailability = {
   windowStart: string;
   windowEnd: string;
   mine: string[];
+  unavailable: string[];
+  overrideSlots: string[];
+  weekly: { available: string[]; unavailable: string[]; timeZone: string } | null;
   slots: AvailabilitySlot[];
 };
 
@@ -82,6 +103,10 @@ export type TeamInvitation = {
 };
 
 export type ScrimPost = {
+  seriesId?: string | null;
+  format: PracticeFormat;
+  teamCount: number;
+  scrimId?: number | null;
   id: number;
   hostTeamId: number;
   hostTeamName: string;

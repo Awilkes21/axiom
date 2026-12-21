@@ -24,9 +24,14 @@ export default function GamePage() {
       <div className="game-head">
         <div>
           <Link href="/" className="overline">
-            Games / {game.shortName}
+            Games / {game.shortName || game.name}
           </Link>
           <h1>{game.name}</h1>
+          {game.formats.length > 1 && (
+            <p className="muted">
+              {game.formats.map((f) => f.name + " · " + f.lineupSize + " per team").join(" / ")}
+            </p>
+          )}
           <div className="actions">
             <button className="primary" onClick={() => open(true)}>
               <Plus />

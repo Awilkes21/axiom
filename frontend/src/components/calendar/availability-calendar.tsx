@@ -46,6 +46,10 @@ export function AvailabilityEditor({
     </Modal>
   );
 }
+type Answer = "yes" | "no" | "clear";
+function weekKey(s: string) {
+  return 1 + ((new Date(s).getDay() + 6) % 7) + "-" + time(s);
+}
 function Editor({
   team,
   data,
@@ -61,16 +65,35 @@ function Editor({
 }) {
   const days = weekOf(start);
   const end = plusDays(start, 7).toISOString();
-  const original = data.mine.filter((s) => s < end);
-  const [mine, set] = useState(() => new Set(original));
+  const [weekly, toggle] = useState(false);
+  const [brush, select] = useState<Answer>("yes");
   const [period, change] = useState(2);
   const { run, busy, error } = useAction();
-  const painting = useRef<boolean | null>(null),
+  const painting = useRef<Answer | null>(null),
     mouse = useRef(false);
   const last = useRef<string | null>(null);
-  const dirty = mine.size !== original.length || original.some((s) => !mine.has(s));
+  const [changes, update] = useState<Map<string, Answer>>(new Map());
+  const dirty = changes.size > 0;
   useUnsavedChanges(dirty && !busy);
-  function paint(slot: string, add: boolean) {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const slots = days.flatMap(halfHours);
+  const key = (s: string) => (weekly ? weekKey(s) : s);
+  const original = new Map<string, Answer>();
+  for (const s of (weekly ? data.weekly?.available : data.mine) ?? []) original.set(s, "yes");
+  for (const s of (weekly ? data.weekly?.unavailable : data.unavailable) ?? [])
+    original.set(s, "no");
+  const answer = (s: string) => changes.get(key(s)) ?? original.get(key(s)) ?? "clear";
+  function mark(list: string[], value: (s: string) => Answer) {
+    update((previous) => {
+      const next = new Map(previous);
+      for (const s of list) {
+        if (value(s) === (original.get(key(s)) ?? "clear")) next.delete(key(s));
+        else next.set(key(s), value(s));
+      }
+      return next;
+    });
+  }
+  function paint(slot: string, value: Answer) {
     if (busy) return;
     const from = last.current;
     last.current = slot;
@@ -80,14 +103,32 @@ function Editor({
             (s) => (s >= from && s <= slot) || (s >= slot && s <= from),
           )
         : [slot];
-    set((prev) => {
-      const next = new Set(prev);
-      for (const s of range) {
-        if (add) next.add(s);
-        else next.delete(s);
-      }
-      return next;
-    });
+    mark(range, () => value);
+  }
+  function save(inherit = false) {
+    const edits = slots.filter((s) => weekly || changes.has(s));
+    const filter = (a: Answer) => edits.filter((s) => answer(s) === a);
+    if (inherit && !confirm("Remove this week’s exceptions and use your weekly hours?")) return;
+    if (
+      weekly &&
+      !filter("yes").length &&
+      !filter("no").length &&
+      !confirm("Remove weekly hours for this team? Individual dates will keep their changes.")
+    )
+      return;
+    void run(
+      () =>
+        updateTeamAvailability(team.id, {
+          windowStart: start.toISOString(),
+          windowEnd: end,
+          scope: inherit ? "inherit" : weekly ? "weekly" : "changes",
+          timeZone,
+          slots: filter("yes"),
+          unavailable: filter("no"),
+          unknown: weekly ? [] : filter("clear"),
+        }),
+      saved,
+    );
   }
   const times = days.map((d) =>
     halfHours(d).filter((s) => Math.floor(new Date(s).getHours() / 8) === period),
@@ -112,11 +153,25 @@ function Editor({
         if (!busy && (!dirty || confirm("Discard your availability changes?"))) close();
       }}
     >
-      <div className="stack">
+      <div className="stack availability-editor">
         <div className="between">
-          <p>
-            <b>{team.name}</b> · {zone()}
-          </p>
+          <div className="tabs">
+            {["This week", "Weekly hours"].map((name, i) => (
+              <button
+                key={name}
+                aria-pressed={weekly === !!i}
+                disabled={busy}
+                onClick={() => {
+                  if (weekly !== !!i && (!dirty || confirm("Discard your unsaved changes?"))) {
+                    update(new Map());
+                    toggle(!!i);
+                  }
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
           <div className="tabs">
             {["00 – 08", "08 – 16", "16 – 24"].map((p, i) => (
               <button key={i} aria-pressed={period === i} onClick={() => change(i)}>
@@ -126,8 +181,50 @@ function Editor({
           </div>
         </div>
         <p className="muted">
-          Tap or drag to mark half hours. Counts show starters and substitutes.
+          {team.name} · {weekly ? timeZone : zone(start.toISOString())} ·{" "}
+          {weekly
+            ? "Repeats each week. Individual dates take priority."
+            : "Tap or drag to mark half hours. Counts include starters and subs."}
         </p>
+        {weekly && data.weekly && timeZone !== data.weekly.timeZone && (
+          <small className="warn">
+            Saved in {data.weekly.timeZone}. Saving here moves these hours to {timeZone}.
+          </small>
+        )}
+        <div className="between">
+          <div className="tabs answer-tools">
+            {(["yes", "no", "clear"] as const).map((value, i) => (
+              <button
+                key={value}
+                data-answer={value}
+                aria-pressed={brush === value}
+                onClick={() => select(value)}
+              >
+                {["Available", "Unavailable", "Clear"][i]}
+              </button>
+            ))}
+          </div>
+          {weekly ? (
+            <button
+              className="link"
+              disabled={busy}
+              onClick={() =>
+                mark(slots, (s) =>
+                  data.mine.includes(s) ? "yes" : data.unavailable.includes(s) ? "no" : "clear",
+                )
+              }
+            >
+              Copy this week
+            </button>
+          ) : (
+            data.weekly &&
+            data.overrideSlots.some((s) => s < end) && (
+              <button className="link" disabled={dirty || busy} onClick={() => save(true)}>
+                Use weekly hours
+              </button>
+            )
+          )}
+        </div>
         <Problem text={roster.error} retry={roster.refresh} />
         <div
           className="painter"
@@ -140,26 +237,43 @@ function Editor({
         >
           {days.map((d, i) => (
             <div key={i}>
-              <b>{day(d.toISOString())}</b>
+              <b>
+                {weekly
+                  ? d.toLocaleDateString("en-US", { weekday: "short" })
+                  : day(d.toISOString())}
+              </b>
               {times[i].map((s) => {
-                const selected = mine.has(s),
+                const value = answer(s),
+                  selected = value === "yes",
+                  next = brush === value ? "clear" : brush,
                   n =
                     (count.get(s) ?? 0) +
-                    (playing ? Number(selected) - Number(original.includes(s)) : 0);
+                    (playing ? Number(selected) - Number(data.mine.includes(s)) : 0);
                 return (
                   <button
                     key={s}
                     disabled={busy}
                     aria-label={
-                      time(s) + " " + (n || "–") + " available, " + day(s) + " " + zone(s)
+                      day(s) +
+                      " " +
+                      time(s) +
+                      " " +
+                      zone(s) +
+                      ", " +
+                      (value === "yes"
+                        ? "available"
+                        : value === "no"
+                          ? "unavailable"
+                          : "unanswered")
                     }
-                    aria-pressed={selected}
+                    data-answer={value}
+                    aria-pressed={value !== "clear"}
                     onPointerDown={(e) => {
                       last.current = null;
                       mouse.current = e.pointerType === "mouse";
                       if (mouse.current && e.button === 0) {
-                        painting.current = !selected;
-                        paint(s, !selected);
+                        painting.current = next;
+                        paint(s, next);
                       }
                     }}
                     onPointerEnter={(e) => {
@@ -169,12 +283,15 @@ function Editor({
                     onClick={(e) => {
                       if (e.detail === 0 || !mouse.current) {
                         last.current = null;
-                        paint(s, !selected);
+                        paint(s, next);
                       }
                     }}
                   >
                     {time(s)}
-                    {times[i].length > 16 ? " " + zone(s) : ""} <span>{n || "–"}</span>
+                    {times[i].length > 16 ? " " + zone(s) : ""}{" "}
+                    <span>
+                      {value === "no" ? "×" : weekly ? (selected ? "✓" : "") : n || "–"}
+                    </span>
                   </button>
                 );
               })}
@@ -182,30 +299,17 @@ function Editor({
           ))}
         </div>
         <Problem text={error} />
-        <div className="between">
-          <button
-            className="link"
-            disabled={!dirty || busy}
-            onClick={() => set(new Set(original))}
-          >
+        <div className="between paint-actions">
+          <button className="link" disabled={!dirty || busy} onClick={() => update(new Map())}>
             Reset changes
           </button>
-          <button
-            className="primary"
-            disabled={!dirty || busy}
-            onClick={() =>
-              run(
-                () =>
-                  updateTeamAvailability(team.id, {
-                    windowStart: start.toISOString(),
-                    windowEnd: end,
-                    slots: [...mine],
-                  }),
-                saved,
-              )
-            }
-          >
-            {busy ? "Saving…" : "Save availability"}
+          {weekly && (
+            <button className="subtle" disabled={busy} onClick={() => mark(slots, () => "clear")}>
+              Clear all
+            </button>
+          )}
+          <button className="primary" disabled={busy || !dirty} onClick={() => save()}>
+            {busy ? "Saving…" : weekly ? "Save weekly hours" : "Save availability"}
           </button>
         </div>
       </div>

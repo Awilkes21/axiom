@@ -9,7 +9,9 @@ const zone = "America/New_York";
 const horizon = 28;
 
 async function createWorld(db) {
-  await db.query(await readFile(new URL("../seeds/001_seed_titles.sql", import.meta.url), "utf8"));
+  await db.query(
+    await readFile(new URL("../seeds/001_seed_titles.sql", import.meta.url), "utf8"),
+  );
   const titles = (await db.query("SELECT id, name FROM titles")).rows;
   const hash = await bcrypt.hash(password, 10);
   const accounts = new Map();
@@ -22,7 +24,9 @@ async function createWorld(db) {
       [email, hash, name, bio, zone, handle + ".gg"],
     );
     if (!rows.length)
-      throw new Error("Demo email already in use: " + email + ". Use a separate development database.");
+      throw new Error(
+        "Demo email already in use: " + email + ". Use a separate development database.",
+      );
     accounts.set(handle, rows[0].id);
     return rows[0].id;
   }
@@ -34,19 +38,17 @@ async function createWorld(db) {
     for (const [i, name] of game.clubs.entries()) {
       const {
         rows: [team],
-      } = await db.query("INSERT INTO teams (title_id,name,visibility) VALUES ($1,$2,$3) RETURNING id", [
-        title,
-        name,
-        i === 0 && (g === 2 || g === 5) ? "private" : "public",
-      ]);
+      } = await db.query(
+        "INSERT INTO teams (title_id,name,visibility) VALUES ($1,$2,$3) RETURNING id,practice_format(teams) AS format",
+        [title, name, i === 0 && (g === 2 || g === 5) ? "private" : "public"],
+      );
       const members = [];
-      for (const person of roster(g, i)) {
+      for (const person of roster(g, i, team.format.lineupSize)) {
         const id = await account(person);
-        await db.query("INSERT INTO team_memberships (account_id,team_id,role) VALUES ($1,$2,$3)", [
-          id,
-          team.id,
-          person.role,
-        ]);
+        await db.query(
+          "INSERT INTO team_memberships (account_id,team_id,role) VALUES ($1,$2,$3)",
+          [id, team.id, person.role],
+        );
         members.push(id);
       }
       clubs.push({ id: team.id, title, lead: members[0] });
@@ -91,7 +93,8 @@ async function calendar(db, state) {
 async function availability(db, clubs, days, game) {
   const teamIds = [],
     players = [],
-    slots = [];
+    slots = [],
+    answers = [];
   // Read the live roster so former members don't inflate later weeks' counts.
   const { rows } = await db.query(
     `SELECT tm.team_id, tm.account_id FROM team_memberships tm
@@ -104,26 +107,28 @@ async function availability(db, clubs, days, game) {
     for (const day of days) {
       const pattern = (day.ordinal + game + c) % 7;
       members.forEach((member, p) => {
-        function block(start, end) {
+        function block(start, end, available = true) {
           for (let h = start; h < end; h += 0.5) {
             teamIds.push(team.id);
             players.push(member);
             slots.push(day.at(h));
+            answers.push(available);
           }
         }
         // Aim for a full core block, some marginal starts, and a lighter recovery day.
         const start = 16 + ((p * 3 + pattern) % 7) / 2;
         const end = 21.5 + ((p + 2 * pattern) % 5) / 2;
         if (pattern !== 4 || p % 3 !== 0) block(start, end);
+        else if (p % 2 === 0) block(17, 22, false);
         if (day.weekday >= 6 && p % 4 !== 1) block(10 + (p % 3) * 0.5, 13.5 + (p % 2));
         if (pattern === 6 && p < 4) block(0, 1.5);
       });
     }
   }
   await db.query(
-    `INSERT INTO team_availability(team_id,account_id,slot_start)
-     SELECT * FROM unnest($1::int[],$2::int[],$3::timestamp[]) ON CONFLICT DO NOTHING`,
-    [teamIds, players, slots],
+    `INSERT INTO team_availability(team_id,account_id,slot_start,available)
+     SELECT * FROM unnest($1::int[],$2::int[],$3::timestamp[],$4::boolean[]) ON CONFLICT DO NOTHING`,
+    [teamIds, players, slots, answers],
   );
 }
 
@@ -158,7 +163,15 @@ async function opening(db, host, day, hour, notes, requests = []) {
   } = await db.query(
     `INSERT INTO scrim_posts(host_team_id,title_id,starts_at,ends_at,notes,status,created_by_account_id)
      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-    [host.id, host.title, startsAt, day.at(hour + 2), notes, accepted ? "closed" : "open", host.lead],
+    [
+      host.id,
+      host.title,
+      startsAt,
+      day.at(hour + 2),
+      notes,
+      accepted ? "closed" : "open",
+      host.lead,
+    ],
   );
   for (const [i, [team, status, body]] of requests.entries()) {
     const {

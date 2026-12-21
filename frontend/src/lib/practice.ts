@@ -1,4 +1,10 @@
-import type { CalendarScrim, ScrimPost, TeamAvailability, TeamMember } from "@/types/domain";
+import type {
+  PracticeFormat,
+  CalendarScrim,
+  ScrimPost,
+  TeamAvailability,
+  TeamMember,
+} from "@/types/domain";
 
 const halfHour = 30 * 60000;
 export const durations = [30, 60, 90, 120, 150, 180, 240];
@@ -10,8 +16,16 @@ export function lineupRole(member: TeamMember) {
   );
 }
 
-export function lineupSize(game?: string) {
-  return game === "Deadlock" ? 6 : 5;
+export function lengths(format: PracticeFormat) {
+  return [...new Set([...durations, format.durationMinutes])].sort((a, b) => a - b);
+}
+export function matchName(m: CalendarScrim) {
+  return m.format.teamCount > 2
+    ? m.format.name + " · " + m.participants.length + "/" + m.format.teamCount
+    : m.opponent.name;
+}
+export function formatLabel(format: PracticeFormat) {
+  return format.name + " · " + format.lineupSize + " per team · " + format.teamCount + " teams";
 }
 
 export function endTime(start: string, minutes: number) {
@@ -36,7 +50,10 @@ export function conflict(matches: CalendarScrim[], start: string, end: string, e
 // covering successive half hours cannot be counted as a single lineup.
 export function coverageFor(members: TeamMember[], data: TeamAvailability, size: number) {
   const slots = new Map(
-    data.slots.map((s) => [Date.parse(s.startsAt), new Set(s.availableAccountIds)]),
+    data.slots.map((s) => [
+      Date.parse(s.startsAt),
+      { yes: new Set(s.availableAccountIds), no: new Set(s.unavailableAccountIds) },
+    ]),
   );
   return (start: string, end: string) => {
     const first = Math.floor(Date.parse(start) / halfHour) * halfHour;
@@ -47,18 +64,33 @@ export function coverageFor(members: TeamMember[], data: TeamAvailability, size:
       !(first < last)
     )
       return;
+    const partial: TeamMember[] = [],
+      unanswered: TeamMember[] = [],
+      unavailable: TeamMember[] = [];
     const present = members.filter((m) => {
+      let complete = true,
+        replied = false;
       for (let t = first; t < last; t += halfHour) {
-        if (!slots.get(t)?.has(m.accountId)) return false;
+        const slot = slots.get(t);
+        if (slot?.no.has(m.accountId)) {
+          if (lineupRole(m) !== "staff") unavailable.push(m);
+          return false;
+        }
+        if (!slot?.yes.has(m.accountId)) complete = false;
+        else replied = true;
       }
-      return true;
+      if (!complete && lineupRole(m) !== "staff") {
+        unanswered.push(m);
+        if (replied) partial.push(m);
+      }
+      return complete;
     });
     const starters = present.filter((m) => lineupRole(m) === "starter");
     const subs = present.filter((m) => lineupRole(m) === "sub");
     const staff = present.filter((m) => lineupRole(m) === "staff");
     const missing = members.filter((m) => lineupRole(m) === "starter" && !present.includes(m));
     const ready = starters.length + subs.length >= size;
-    return { starters, subs, staff, missing, size, ready };
+    return { starters, subs, staff, missing, size, ready, unavailable, unanswered, partial };
   };
 }
 export type Coverage = NonNullable<ReturnType<ReturnType<typeof coverageFor>>>;
@@ -67,9 +99,10 @@ export function lineupLabel(c: Coverage) {
     Math.min(c.size, c.starters.length) +
     "/" +
     c.size +
-    " starters · " +
+    (c.size === 1 ? " starter · " : " starters · ") +
     c.subs.length +
-    (c.subs.length === 1 ? " sub" : " subs")
+    (c.subs.length === 1 ? " sub" : " subs") +
+    (!c.ready && c.unanswered.length ? " · " + c.unanswered.length + " awaiting reply" : "")
   );
 }
 export type PracticeWindow = {
@@ -137,6 +170,7 @@ export function regularOpponents(matches: CalendarScrim[]) {
   const teams = new Map<number, { id: number; name: string; count: number; last: string }>();
   for (const match of matches) {
     if (match.status !== "confirmed") continue;
+    if (match.format?.teamCount > 2) continue;
     const opponent = match.opponent;
     const t = teams.get(opponent.id) ?? { ...opponent, count: 0, last: "" };
     t.count++;

@@ -19,6 +19,9 @@ function toTeamDto(teamRow) {
     name: teamRow.name,
     titleId: teamRow.title_id,
     visibility: teamRow.visibility,
+    lineupSize: teamRow.lineup_size,
+    formatId: teamRow.format_id,
+    format: teamRow.format,
   };
 }
 
@@ -58,7 +61,7 @@ export async function listMyTeamsHandler(req, res) {
   try {
     const db = req.app.locals.pool;
     const result = await db.query(
-      `SELECT t.id, t.name, t.title_id, t.visibility
+      `SELECT t.id, t.name, t.title_id, t.visibility,t.lineup_size,t.format_id,practice_format(t) AS format
        FROM teams t
        JOIN team_memberships tm ON tm.team_id = t.id
        WHERE tm.account_id = $1
@@ -81,7 +84,7 @@ export async function searchPublicTeamsHandler(req, res) {
   try {
     const db = req.app.locals.pool;
     const result = await db.query(
-      `SELECT id, name, title_id, visibility
+      `SELECT id, name, title_id, visibility,lineup_size,format_id,practice_format(teams) AS format
        FROM teams
        WHERE visibility = 'public'
          AND ($1::text = '' OR name ILIKE ('%' || $1 || '%'))
@@ -126,7 +129,16 @@ export async function searchAccountsHandler(req, res) {
 }
 
 export async function createTeamHandler(req, res) {
-  const { name, titleId, visibility } = req.body ?? {};
+  const { name, titleId, visibility, formatId, lineupSize } = req.body ?? {};
+  if (
+    [formatId, lineupSize].some(
+      (v) => v != null && (!Number.isInteger(v) || v < 1 || v > 2147483647),
+    )
+  ) {
+    return res
+      .status(400)
+      .json({ message: "Choose a valid format and a positive player count." });
+  }
   const effectiveVisibility = visibility ?? "private";
 
   if (typeof name !== "string" || name.trim().length === 0 || !Number.isInteger(titleId)) {
@@ -151,22 +163,24 @@ export async function createTeamHandler(req, res) {
     }
 
     const teamResult = await db.query(
-      `INSERT INTO teams (name, title_id, visibility)
-       VALUES ($1, $2, $3)
-       RETURNING id, name, title_id, visibility`,
-      [name.trim(), titleId, effectiveVisibility],
+      `INSERT INTO teams (name, title_id, visibility,format_id,lineup_size)
+       VALUES ($1, $2, $3,$4,$5)
+       RETURNING id, name, title_id, visibility,format_id,lineup_size,practice_format(teams) AS format`,
+      [name.trim(), titleId, effectiveVisibility, formatId, lineupSize],
     );
 
     const team = teamResult.rows[0];
     await db.query(
-      `INSERT INTO team_memberships (account_id, team_id, role)
-       VALUES ($1, $2, 'admin')
+      `INSERT INTO team_memberships (account_id, team_id, role,lineup_role)
+       VALUES ($1, $2, 'admin',$3)
        ON CONFLICT DO NOTHING`,
-      [req.auth.accountId, team.id],
+      [req.auth.accountId, team.id, team.format?.lineupSize === 1 ? "starter" : null],
     );
 
     return res.status(201).json({ team: toTeamDto(team) });
   } catch (error) {
+    if (error.code === "23503")
+      return res.status(400).json({ message: "Choose a format for this game." });
     console.error("Create team failed:", error);
     return res.status(500).json({ message: "Internal server error." });
   }
@@ -181,7 +195,7 @@ export async function getTeamHandler(req, res) {
   try {
     const db = req.app.locals.pool;
     const teamResult = await db.query(
-      "SELECT id, name, title_id, visibility FROM teams WHERE id = $1",
+      "SELECT id, name, title_id, visibility,lineup_size,format_id,practice_format(teams) AS format FROM teams WHERE id = $1",
       [teamId],
     );
 
@@ -218,13 +232,22 @@ export async function getTeamHandler(req, res) {
 
 export async function updateTeamHandler(req, res) {
   const teamId = Number(req.params.teamId);
-  const { name, titleId, visibility } = req.body ?? {};
+  const { name, titleId, visibility, formatId, lineupSize } = req.body ?? {};
+  if (
+    [formatId, lineupSize].some(
+      (v) => v != null && (!Number.isInteger(v) || v < 1 || v > 2147483647),
+    )
+  ) {
+    return res
+      .status(400)
+      .json({ message: "Choose a valid format and a positive player count." });
+  }
 
   if (!Number.isInteger(teamId)) {
     return res.status(400).json({ message: "teamId must be an integer." });
   }
 
-  if (name === undefined && titleId === undefined && visibility === undefined) {
+  if ([name, titleId, visibility, formatId, lineupSize].every((v) => v === undefined)) {
     return res.status(400).json({ message: "At least one field is required." });
   }
 
@@ -253,18 +276,32 @@ export async function updateTeamHandler(req, res) {
       `UPDATE teams
        SET name = COALESCE($2, name),
            title_id = COALESCE($3, title_id),
-           visibility = COALESCE($4, visibility)
+           visibility = COALESCE($4, visibility),
+           format_id = CASE WHEN $5 THEN $6 WHEN $3 IS NOT NULL AND $3 <> title_id THEN NULL ELSE format_id END,
+           lineup_size = CASE WHEN $7 THEN $8 WHEN $3 IS NOT NULL AND $3 <> title_id THEN NULL ELSE lineup_size END
        WHERE id = $1
-       RETURNING id, name, title_id, visibility`,
-      [teamId, name?.trim() ?? null, titleId ?? null, visibility ?? null],
+       RETURNING id, name, title_id, visibility,format_id,lineup_size,practice_format(teams) AS format`,
+      [
+        teamId,
+        name?.trim() ?? null,
+        titleId ?? null,
+        visibility ?? null,
+        formatId !== undefined,
+        formatId,
+        lineupSize !== undefined,
+        lineupSize,
+      ],
     );
 
     if (result.rowCount === 0) {
       return res.status(404).json({ message: "Team not found." });
     }
 
+    await publishRealtimeEvent({ type: "lineup:updated", teamId });
     return res.status(200).json({ team: toTeamDto(result.rows[0]) });
   } catch (error) {
+    if (error.code === "23503")
+      return res.status(400).json({ message: "Choose a format for this game." });
     console.error("Update team failed:", error);
     return res.status(500).json({ message: "Internal server error." });
   }
@@ -574,7 +611,7 @@ export async function updateTeamMemberRoleHandler(req, res) {
       [teamId, accountId, role, lineupRole !== undefined, lineupRole ?? null],
     );
 
-    await publishRealtimeEvent({type: "lineup:updated", teamId});
+    await publishRealtimeEvent({ type: "lineup:updated", teamId });
     return res.status(200).json({ membership: toMembershipDto(result.rows[0]) });
   } catch (error) {
     console.error("Update team member role failed:", error);

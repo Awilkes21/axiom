@@ -65,6 +65,13 @@
 .catalog a:hover h3 {
   color: var(--accent);
 }
+.catalog h3,
+.game-head h1 {
+  overflow-wrap: anywhere;
+}
+.game-head p {
+  margin-bottom: 18px;
+}
 .catalog h3 {
   font-size: 19px;
 }

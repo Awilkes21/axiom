@@ -1,13 +1,13 @@
 "use client";
 import "./practice.css";
+import { BlockLength } from "./block-length";
 import { useState } from "react";
 import {
   conflict,
   coverageFor,
-  durations,
   endTime,
   lineupLabel,
-  lineupSize,
+  formatLabel,
   regularOpponents,
   weeklyDates,
 } from "@/lib/practice";
@@ -31,7 +31,7 @@ export function ScrimForm({
   team,
   initial,
   initialSlot,
-  initialMinutes = 120,
+  initialMinutes,
   close,
   done,
   matches,
@@ -47,7 +47,8 @@ export function ScrimForm({
   opponent?: Team;
 }) {
   const { games, teams } = useWorkspace();
-  const [direct, mode] = useState(!!opponent),
+  const lobby = team.format.teamCount > 2;
+  const [direct, mode] = useState(!!opponent && !lobby),
     [target, select] = useState<Pick<Team, "id" | "name"> | undefined>(opponent);
   const [weeks, repeat] = useState(1);
   const history = useRequest(direct && !target ? "opponents:" + team.id : null, () =>
@@ -73,7 +74,7 @@ export function ScrimForm({
     ),
     [start, setStart] = useState(initialSlot ?? "19:00");
   const [notes, edit] = useState(""),
-    [minutes, duration] = useState(initialMinutes);
+    [minutes, duration] = useState(initialMinutes ?? team.format.durationMinutes);
   const { run, busy, error, fail } = useAction();
   useUnsavedChanges(!!notes && !busy);
   const slots = date
@@ -131,6 +132,7 @@ export function ScrimForm({
             <button
               type="button"
               key={s}
+              disabled={lobby && i === 1}
               aria-pressed={direct === !!i}
               onClick={() => {
                 mode(!!i);
@@ -142,7 +144,12 @@ export function ScrimForm({
           ))}
         </div>
         <p>
-          <b>{team.name}</b> · {games.find((g) => g.id === team.titleId)?.name}
+          <b>{team.name}</b> · {game?.name}
+          <br />
+          <small>
+            {formatLabel(team.format)}
+            {lobby ? " · Fill your lobby through an opening." : ""}
+          </small>
         </p>
         {direct &&
           (target ? (
@@ -207,16 +214,7 @@ export function ScrimForm({
           </label>
         </div>
         <div className="pair">
-          <label>
-            Duration
-            <select value={minutes} onChange={(e) => duration(+e.target.value)}>
-              {durations.map((m) => (
-                <option key={m} value={m}>
-                  {m} minutes
-                </option>
-              ))}
-            </select>
-          </label>
+          <BlockLength format={team.format} minutes={minutes} change={duration} />
           <label>
             Repeat
             <select value={weeks} onChange={(e) => repeat(+e.target.value)}>
@@ -254,7 +252,7 @@ export function ScrimForm({
                   <BlockCoverage
                     members={roster.data.members}
                     team={team}
-                    size={lineupSize(game?.name)}
+                    size={team.format.lineupSize}
                     start={start}
                     end={end}
                   />
@@ -273,8 +271,8 @@ export function ScrimForm({
           ))}
           {weeks > 1 && (
             <small>
-              Each date is {direct ? "a separate invitation" : "a separate opening"}.{" "}
-              {blocked && "Resolve conflicts before saving."}
+              Each date can be answered separately. Manage one date or all upcoming dates
+              together. {blocked && "Resolve conflicts before saving."}
             </small>
           )}
         </div>

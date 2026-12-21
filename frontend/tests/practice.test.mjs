@@ -6,7 +6,7 @@ import {
   coverageFor,
   endTime,
   lineupRole,
-  lineupSize,
+  lengths,
   practiceWindows,
   regularOpponents,
   weeklyDates,
@@ -41,8 +41,7 @@ const game = (status, from, to, id = 1) => ({
 });
 
 test("practice roles do not change management permissions or silently count staff", () => {
-  assert.equal(lineupSize("Deadlock"), 6);
-  assert.equal(lineupSize("Valorant"), 5);
+  assert.deepEqual(lengths({ durationMinutes: 45 }), [30, 45, 60, 90, 120, 150, 180, 240]);
   assert.deepEqual(members.map(lineupRole), [
     "starter",
     "starter",
@@ -125,6 +124,38 @@ test("best times exclude booked and past starts and prioritize exact available o
   const withSub = coverage([[1, 3]])(start, at(30));
   assert.ok(byFit({ ...windows[0], lineup: withSub }, { ...windows[0], lineup: partial }) < 0);
   assert.ok(byFit(windows[0], { ...windows[0], lineup: withSub }) < 0);
+});
+
+test("negative, incomplete and absent answers stay distinct on irregular blocks", () => {
+  const roster = [...members, { role: "player", accountId: 7 }];
+  const data = {
+    windowStart: start,
+    windowEnd: at(60),
+    slots: [
+      { startsAt: start, availableAccountIds: [1, 2, 3], unavailableAccountIds: [] },
+      { startsAt: at(30), availableAccountIds: [1], unavailableAccountIds: [2] },
+    ],
+  };
+  const result = coverageFor(roster, data, 3)(start, at(45));
+  assert.equal(result.ready, false);
+  assert.deepEqual(
+    result.starters.map((m) => m.accountId),
+    [1],
+  );
+  assert.deepEqual(
+    result.unavailable.map((m) => m.accountId),
+    [2],
+  );
+  assert.deepEqual(
+    result.unanswered.map((m) => m.accountId),
+    [3, 7],
+  );
+  assert.deepEqual(
+    result.partial.map((m) => m.accountId),
+    [3],
+  );
+  assert.equal(coverageFor(roster, data, 1)(start, at(45)).ready, true);
+  assert.equal(coverageFor(roster, data, 12)(start, at(15)).ready, false);
 });
 
 test("weekly series follow local time across DST and flag nonexistent wall times", () => {

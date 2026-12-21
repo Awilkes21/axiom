@@ -251,6 +251,61 @@
   color: #eaffc6;
   box-shadow: inset 3px 0 var(--accent);
 }
+.painter button[data-answer="no"] {
+  background: #563539;
+  color: #ffdfdc;
+  box-shadow: inset 3px 0 var(--danger);
+}
+.answer-tools [data-answer]::before {
+  content: "";
+  display: inline-block;
+  margin-right: 6px;
+  width: 8px;
+  height: 8px;
+  background: #71777b;
+}
+.answer-tools [data-answer="yes"]::before {
+  background: #8db572;
+}
+.answer-tools [data-answer="no"]::before {
+  background: var(--danger);
+}
+.member-line > .cell[data-out="true"],
+.swatch.out {
+  background: linear-gradient(135deg, #553638 46%, #b87576 47%, #b87576 53%, #553638 54%);
+}
+.swatch.blank {
+  background: #323639;
+}
+.paint-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+  padding-block: 8px;
+}
+@media (max-width: 700px) {
+  .availability-editor,
+  .availability-editor .between {
+    gap: 8px;
+  }
+  .availability-editor .tabs {
+    gap: 14px;
+  }
+  .availability-editor .tabs button {
+    padding: 6px 0 8px;
+  }
+  .availability-editor .painter {
+    max-height: clamp(148px, 92dvh - 414px, 52dvh);
+    grid-template-columns: repeat(7, minmax(86px, 1fr));
+  }
+  .availability-editor .painter button {
+    padding-inline: 8px;
+  }
+  .availability-editor .paint-actions {
+    gap: 6px;
+    font-size: 13px;
+  }
+}
 .painter button:hover {
   outline: 1px solid white;
   outline-offset: -1px;

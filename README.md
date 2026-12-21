@@ -88,13 +88,37 @@ docker compose down -v
 
 ## Scheduling in 1.1
 
-Run `docker compose run --rm backend npm run migrate` before starting the updated API. Migration 024 preserves the duration of accepted marketplace bookings and assigns two hours to older scrims without a recorded end time.
+Run `docker compose run --rm backend npm run migrate` before starting the updated API. Migrations 024–027 retain existing bookings and availability. Older invitations and openings stay independent because their original series membership was never recorded.
 
-- Open [Schedule → Best times](http://localhost:3001/dashboard?view=best) and choose a block length. Select a day to try other starts, request an exact opening, or schedule a new scrim.
-- Axiom counts the same people across every half hour of the block. A full lineup needs five players, or six in Deadlock. Substitutes can cover missing starters. Managers can change **Practice lineup** in the team member editor without changing access permissions. Only admins can edit elevated roles.
-- **Find scrims → Lineup available throughout** filters for playable openings over the next 14 days. Choose a date to check a later window.
-- **New scrim → Repeat** creates up to eight weekly invitations or openings at the same local start time. Each date is independent. **Invite a team** lists regular opponents by number of confirmed scrims.
-- Pending invites show warnings. Confirmed bookings block overlapping practice for either team. Back-to-back scrims are allowed. A conflict on any date prevents the entire batch from being created.
+- **Team settings** lets managers choose a game format and optionally override the number of players needed per team. Clear the size to follow the format again. Changes apply to future bookings. Each invitation and opening keeps its original format.
+- **Practice lineup** assigns players, substitutes and staff independently of permissions. The creator of a one-player team starts in the lineup.
+- **My availability → Weekly hours** saves a recurring schedule in your browser’s time zone. Copy a week, then mark half hours available or unavailable. **This week** saves exceptions. **Clear** leaves a time unanswered. **Use weekly hours** removes that week’s exceptions.
+- [Schedule → Best times](http://localhost:3001/dashboard?view=best) ranks blocks with the same players available throughout and finds matching openings. A single unavailable half hour rules out a player for the block. A partial reply counts as incomplete. Substitutes can cover missing starters.
+- **Find scrims → Lineup available throughout** checks the next 14 days against each opening’s lineup size. Choose a date for a later window.
+- **New scrim → Repeat** creates up to eight weekly invitations or openings at the same local start time. Organizers can use **Manage series** on the schedule or in **My postings** to reschedule or cancel one date or all upcoming dates. A conflict with a confirmed booking rolls back the whole change. Confirmed teams stay booked after a move. Pending applications to a changed opening are withdrawn.
+- Use direct invitations for two teams. For larger lobbies, post an opening. Each accepted team gets the booking on its calendar. The listing closes when full and reopens if a visiting team leaves.
+
+### Adding a title
+
+Use a UTF-8 PostgreSQL database. The catalog supplies title names, optional playing positions, and any number of named formats. For example, the following SQL adds a game with two modes. No application build is needed. Refresh the browser after changing the catalog.
+
+```sql
+BEGIN;
+INSERT INTO titles (name, short_name, positions)
+VALUES ('Relay Circuit', 'RC', ARRAY['pilot', 'navigator']);
+
+INSERT INTO title_formats (title_id, name, lineup_size, team_count, duration_minutes, is_default)
+SELECT t.id, f.* FROM titles t CROSS JOIN (VALUES
+  ('Duel', 1, 2, 15, true),
+  ('Squad relay', 3, 4, 45, false)
+) AS f(name, lineup_size, team_count, duration_minutes, is_default)
+WHERE t.name = 'Relay Circuit';
+COMMIT;
+```
+
+The database generates a stable URL slug and supports titles without Latin letters. The first format by ID is used when no default is marked. Titles without a format use the number of roster starters (minimum one), two teams, and 120 minutes. Use positive lineup sizes, at least two teams and durations from 1 to 1440 minutes. The calendar uses half-hour starts. A partial final half hour still needs player coverage.
+
+Run `npm --prefix backend run test:practice` with `TEST_DATABASE_URL` set to a migrated, disposable UTF-8 database. The test rolls back its fixtures. It covers the catalog, daylight saving time, response overrides, permissions, lobby membership, stale edits and rollback of conflicting series changes.
 
 ## Practice data for local testing
 

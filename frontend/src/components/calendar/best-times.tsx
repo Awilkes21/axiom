@@ -1,4 +1,5 @@
 "use client";
+import { BlockLength } from "./block-length";
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronRight } from "lucide-react";
@@ -8,11 +9,11 @@ import { Modal, Empty, Loading, Monogram, Problem } from "@/components/ui";
 import { useRequest } from "@/hooks/use-request";
 import { useRealtimeEvents } from "@/hooks/use-realtime-events";
 import { listMyScrimApplications, listScrimPosts } from "@/lib/api/endpoints";
-import { day, halfHours, localDate, playerName, time, zone } from "@/lib/schedule";
+import { plusDays, day, halfHours, localDate, playerName, time, zone } from "@/lib/schedule";
 import {
   byFit,
   coverageFor,
-  durations,
+  lineupRole,
   practiceWindows,
   type Coverage,
   type PracticeWindow,
@@ -56,9 +57,13 @@ export function BestTimes({
   const market = "/scrims/marketplace?teamId=" + team.id;
   const openings = (posts.data?.posts ?? []).filter(
     (p) =>
+      p.format.id === team.format.id &&
+      p.format.lineupSize === size &&
+      p.format.teamCount === team.format.teamCount &&
       !teams.some((t) => t.id === p.hostTeamId) &&
       !sent.data?.applications.some(
-        (a) => a.scrimPostId === p.id && a.requestingTeamId === team.id,
+        (a) =>
+          a.status !== "withdrawn" && a.scrimPostId === p.id && a.requestingTeamId === team.id,
       ),
   );
   const coverage = coverageFor(members, data, size);
@@ -69,6 +74,22 @@ export function BestTimes({
   const best = daily.flatMap((options) => options.slice(0, 1)).sort(byFit)[0];
   const selected = daily.flat().find((b) => b.start === choice) ?? best;
   const alternatives = daily.find((list) => list.includes(selected)) ?? [];
+  const replied = new Set(
+    data.slots
+      .filter((s) => Date.parse(s.startsAt) < +plusDays(days[0], 7))
+      .flatMap((s) => [...s.availableAccountIds, ...s.unavailableAccountIds]),
+  );
+  const players = members.filter((m) => lineupRole(m) !== "staff");
+  const missing = players.filter((m) => !replied.has(m.accountId));
+  function emptyDay(d: Date) {
+    const ids = new Set(players.map((m) => m.accountId));
+    const replies = data.slots.filter((s) => localDate(s.startsAt) === localDate(d));
+    if (replies.some((s) => s.availableAccountIds.some((id) => ids.has(id))))
+      return "No full block";
+    if (replies.some((s) => s.unavailableAccountIds.some((id) => ids.has(id))))
+      return "No available players";
+    return "No replies";
+  }
   const waiting = posts.loading || sent.loading;
   const problem = posts.error || sent.error;
   function select(start: string) {
@@ -84,26 +105,25 @@ export function BestTimes({
         <div>
           <h2>Recommended practice</h2>
           <p className="muted">
-            Best unbooked time each day · {size} players · {zone(days[0].toISOString())}
+            {team.format.name} · {size} per team · {team.format.teamCount} teams ·{" "}
+            {zone(days[0].toISOString())}
           </p>
         </div>
-        <label className="inline">
-          Block length
-          <select
-            value={minutes}
-            onChange={(e) => {
-              choose("");
-              duration(+e.target.value);
-            }}
-          >
-            {durations.map((n) => (
-              <option key={n} value={n}>
-                {n} min
-              </option>
-            ))}
-          </select>
-        </label>
+        <BlockLength
+          compact
+          format={team.format}
+          minutes={minutes}
+          change={(n) => {
+            choose("");
+            duration(n);
+          }}
+        />
       </div>
+      {!!missing.length && (
+        <small className="muted">
+          No hours submitted this week · {missing.map(playerName).join(", ")}
+        </small>
+      )}
       <Problem
         text={problem}
         retry={() => {
@@ -116,8 +136,13 @@ export function BestTimes({
       ) : !selected ? (
         <div className="stack">
           <Empty>
-            No free {minutes}-minute blocks with player availability. Try a shorter block or
-            another week.
+            {!players.length
+              ? "Assign starters or substitutes to check lineup coverage."
+              : missing.length === players.length
+                ? "Waiting for player availability this week."
+                : "No free " +
+                  minutes +
+                  "-minute blocks with player availability. Try a shorter block or another week."}
           </Empty>
           <div className="actions">
             <button className="secondary" onClick={edit}>
@@ -167,7 +192,7 @@ export function BestTimes({
                   <span>
                     {+days[i] < now && localDate(days[i]) !== localDate(new Date(now))
                       ? "Past date"
-                      : "No available block"}
+                      : emptyDay(days[i])}
                   </span>
                 </div>
               );
@@ -310,13 +335,16 @@ function Opponents({
     </div>
   );
 }
-function fitLabel({ size, starters, subs, ready }: Coverage) {
+function fitLabel({ size, starters, subs, ready, unanswered }: Coverage) {
   if (starters.length >= size) return "All starters";
   if (ready)
     return size - starters.length === 1
       ? "With 1 sub"
       : "With " + (size - starters.length) + " subs";
-  return size - starters.length - subs.length + " short";
+  const short = size - starters.length - subs.length;
+  return unanswered.length >= short
+    ? "Need " + short + (short === 1 ? " reply" : " replies")
+    : short + " short";
 }
 
 function LineupMeter({ lineup: c }: { lineup: Coverage }) {
@@ -326,8 +354,11 @@ function LineupMeter({ lineup: c }: { lineup: Coverage }) {
         {Math.min(c.starters.length, c.size)}/{c.size}
       </span>
       <span aria-hidden="true">
-        {Array.from({ length: c.size }, (_, i) => (
-          <i key={i} data-present={i < c.starters.length} />
+        {Array.from({ length: Math.min(c.size, 10) }, (_, i) => (
+          <i
+            key={i}
+            data-present={i + 1 <= (c.starters.length * Math.min(c.size, 10)) / c.size}
+          />
         ))}
       </span>
     </span>
@@ -342,7 +373,9 @@ export function LineupDetail({ lineup: c }: { lineup: Coverage }) {
           ["Starters", c.starters],
           ["Subs", c.subs],
           ["Staff", c.staff],
-          ["Missing starters", c.missing],
+          ["Unavailable", c.unavailable],
+          ["Partial reply", c.partial],
+          ["No reply", c.unanswered.filter((m) => !c.partial.includes(m))],
         ] as const
       ).map(
         ([label, list]) =>

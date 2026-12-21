@@ -61,7 +61,13 @@ export function getTeamDetails(teamId: number) {
 
 export function updateTeam(
   teamId: number,
-  payload: { name?: string; visibility?: "public" | "private"; titleId?: number },
+  payload: {
+    name?: string;
+    visibility?: "public" | "private";
+    titleId?: number;
+    formatId?: number | null;
+    lineupSize?: number | null;
+  },
 ) {
   return apiFetch<{ team: Team }>(`/teams/${teamId}`, {
     method: "PATCH",
@@ -156,12 +162,17 @@ export function getMyTeams() {
   });
 }
 
-export function createTeam(name: string, titleId: number, visibility: "public" | "private") {
+export function createTeam(
+  name: string,
+  titleId: number,
+  visibility: "public" | "private",
+  practice: Pick<Team, "formatId" | "lineupSize">,
+) {
   return apiFetch<{ team: Team }>("/teams", {
     method: "POST",
     auth: true,
     redirectOnUnauthorized: true,
-    body: JSON.stringify({ name, titleId, visibility }),
+    body: JSON.stringify({ name, titleId, visibility, ...practice }),
   });
 }
 
@@ -205,7 +216,15 @@ export function getTeamAvailability(teamId: number, start: string, days = 7) {
 
 export function updateTeamAvailability(
   teamId: number,
-  payload: { windowStart: string; windowEnd: string; slots: string[] },
+  payload: {
+    windowStart: string;
+    windowEnd: string;
+    slots: string[];
+    unavailable?: string[];
+    unknown?: string[];
+    timeZone?: string;
+    scope?: "weekly" | "changes" | "inherit";
+  },
 ) {
   return apiFetch<{ teamId: number; windowStart: string; windowEnd: string; mine: string[] }>(
     `/teams/${teamId}/availability`,
@@ -218,7 +237,50 @@ export function updateTeamAvailability(
   );
 }
 
-export function createScrim(team1Id: number, team2Id: number, scheduledAt: string, durationMinutes = 120, additionalStarts: string[] = []) {
+export type Occurrence = {
+  id: number;
+  revision: string;
+  start: string;
+  end: string;
+  status: string;
+};
+export function leaveLobby(id: number, teamId: number) {
+  return apiFetch<{ left: true }>("/scrims/" + id + "/leave", {
+    method: "POST",
+    auth: true,
+    redirectOnUnauthorized: true,
+    body: JSON.stringify({ teamId }),
+  });
+}
+export function readPractice(key: string) {
+  return apiFetch<{ dates: Occurrence[] }>("/practice/" + key, {
+    auth: true,
+    redirectOnUnauthorized: true,
+  });
+}
+export function changePractice(
+  key: string,
+  payload: {
+    scope: "one" | "series";
+    action: "edit" | "cancel";
+    durationMinutes: number;
+    dates: Pick<Occurrence, "id" | "revision" | "start">[];
+  },
+) {
+  return apiFetch<{ count: number }>("/practice/" + key, {
+    method: "PATCH",
+    auth: true,
+    redirectOnUnauthorized: true,
+    body: JSON.stringify(payload),
+  });
+}
+export function createScrim(
+  team1Id: number,
+  team2Id: number,
+  scheduledAt: string,
+  durationMinutes?: number,
+  additionalStarts: string[] = [],
+) {
   return apiFetch<{
     scrim: { id: number; team1Id: number; team2Id: number; scheduledAt: string; status: string };
   }>("/scrims", {
@@ -250,7 +312,13 @@ export function cancelScrim(scrimId: number) {
   });
 }
 
-export function createScrimPost(hostTeamId: number, startsAt: string, endsAt: string, notes?: string, additionalStarts: string[] = []) {
+export function createScrimPost(
+  hostTeamId: number,
+  startsAt: string,
+  endsAt: string,
+  notes?: string,
+  additionalStarts: string[] = [],
+) {
   return apiFetch<{ post: ScrimPost }>("/scrim-posts", {
     method: "POST",
     auth: true,
@@ -306,12 +374,15 @@ export function listMyScrimApplications() {
 }
 
 export function decideScrimApplication(applicationId: number, decision: "accepted" | "rejected") {
-  return apiFetch<{ application: ScrimApplication }>(`/scrim-applications/${applicationId}/decision`, {
-    method: "PATCH",
-    auth: true,
-    redirectOnUnauthorized: true,
-    body: JSON.stringify({ decision }),
-  });
+  return apiFetch<{ application: ScrimApplication }>(
+    `/scrim-applications/${applicationId}/decision`,
+    {
+      method: "PATCH",
+      auth: true,
+      redirectOnUnauthorized: true,
+      body: JSON.stringify({ decision }),
+    },
+  );
 }
 
 export function listConversations() {
@@ -340,7 +411,11 @@ export function listConversationMessages(conversationId: number) {
   );
 }
 
-export function sendConversationMessage(conversationId: number, senderTeamId: number, body: string) {
+export function sendConversationMessage(
+  conversationId: number,
+  senderTeamId: number,
+  body: string,
+) {
   return apiFetch<{ message: ConversationMessage }>(`/conversations/${conversationId}/messages`, {
     method: "POST",
     auth: true,
