@@ -773,6 +773,10 @@ summary {
     font-size: 16px;
   }
 }
+@media (max-width: 375px) {
+  .mast nav {gap: 8px;}
+  .mast nav a {font-size: 12px;}
+}
 .sr-only {
   position: absolute;
   width: 1px;

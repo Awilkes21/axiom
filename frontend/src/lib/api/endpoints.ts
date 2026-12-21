@@ -10,6 +10,7 @@ import type {
   ScrimPost,
   Team,
   TeamDetails,
+  TeamMember,
   TeamInvitation,
   User,
 } from "@/types/domain";
@@ -118,7 +119,8 @@ export function respondToTeamInvitation(invitationId: number, decision: "accepte
 export function updateTeamMemberRole(
   teamId: number,
   accountId: number,
-  role: "player" | "sub" | "coach" | "manager" | "admin",
+  role: TeamMember["role"],
+  lineupRole?: TeamMember["lineupRole"],
 ) {
   return apiFetch<{ membership: { accountId: number; teamId: number; role: string } }>(
     `/teams/${teamId}/members/${accountId}/role`,
@@ -126,7 +128,7 @@ export function updateTeamMemberRole(
       method: "PATCH",
       auth: true,
       redirectOnUnauthorized: true,
-      body: JSON.stringify({ role }),
+      body: JSON.stringify({ role, lineupRole }),
     },
   );
 }
@@ -183,9 +185,9 @@ export function searchAccounts(query: string) {
   });
 }
 
-export function getUpcomingScrims(teamId: number) {
+export function getUpcomingScrims(teamId: number, upcoming = true) {
   return apiFetch<{ teamId: number; upcoming: boolean; scrims: CalendarScrim[] }>(
-    `/teams/${teamId}/scrims?upcoming=true`,
+    `/teams/${teamId}/scrims?upcoming=${upcoming}`,
     {
       auth: true,
       redirectOnUnauthorized: true,
@@ -216,14 +218,14 @@ export function updateTeamAvailability(
   );
 }
 
-export function createScrim(team1Id: number, team2Id: number, scheduledAt: string) {
+export function createScrim(team1Id: number, team2Id: number, scheduledAt: string, durationMinutes = 120, additionalStarts: string[] = []) {
   return apiFetch<{
     scrim: { id: number; team1Id: number; team2Id: number; scheduledAt: string; status: string };
   }>("/scrims", {
     method: "POST",
     auth: true,
     redirectOnUnauthorized: true,
-    body: JSON.stringify({ team1Id, team2Id, scheduledAt }),
+    body: JSON.stringify({ team1Id, team2Id, scheduledAt, durationMinutes, additionalStarts }),
   });
 }
 
@@ -248,12 +250,12 @@ export function cancelScrim(scrimId: number) {
   });
 }
 
-export function createScrimPost(hostTeamId: number, startsAt: string, endsAt: string, notes?: string) {
+export function createScrimPost(hostTeamId: number, startsAt: string, endsAt: string, notes?: string, additionalStarts: string[] = []) {
   return apiFetch<{ post: ScrimPost }>("/scrim-posts", {
     method: "POST",
     auth: true,
     redirectOnUnauthorized: true,
-    body: JSON.stringify({ hostTeamId, startsAt, endsAt, notes }),
+    body: JSON.stringify({ hostTeamId, startsAt, endsAt, notes, additionalStarts }),
   });
 }
 

@@ -40,6 +40,12 @@
 .listing .mono {
   font-size: 13px;
 }
+.listing .mono small {
+  font-size: 11px;
+}
+.market .blocked {
+  color: var(--amber);
+}
 .listing .lucide {
   color: var(--muted);
 }

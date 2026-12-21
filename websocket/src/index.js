@@ -15,6 +15,8 @@ const BROADCAST_EVENT_TYPES = new Set([
   "scrim:confirmed",
   "scrim:canceled",
   "message:created",
+  "availability:updated",
+  "lineup:updated",
 ]);
 
 const io = new Server(WS_PORT, {

@@ -1,3 +1,4 @@
+import { bookingConflict, weeklyStarts } from "../services/practice.service.js";
 import { hasTeamManagementAccess } from "../services/permissions.service.js";
 import {
   createConversationMessage,
@@ -14,7 +15,11 @@ function isValidIsoDate(value) {
 
 function isThirtyMinuteBoundary(value) {
   const date = new Date(value);
-  return date.getUTCSeconds() === 0 && date.getUTCMilliseconds() === 0 && [0, 30].includes(date.getUTCMinutes());
+  return (
+    date.getUTCSeconds() === 0 &&
+    date.getUTCMilliseconds() === 0 &&
+    [0, 30].includes(date.getUTCMinutes())
+  );
 }
 
 function toScrimPostDto(row) {
@@ -22,6 +27,7 @@ function toScrimPostDto(row) {
     id: row.id,
     hostTeamId: row.host_team_id,
     hostTeamName: row.host_team_name,
+    hostBusy: row.host_busy,
     titleId: row.title_id,
     titleName: row.title_name,
     startsAt: row.starts_at,
@@ -39,6 +45,7 @@ function toScrimApplicationDto(row) {
     scrimPostId: row.scrim_post_id,
     requestingTeamId: row.requesting_team_id,
     requestingTeamName: row.requesting_team_name,
+    requestingBusy: row.requesting_busy,
     requestedByAccountId: row.requested_by_account_id,
     message: row.message,
     status: row.status,
@@ -67,17 +74,17 @@ async function createScrimConversationMessage(
     metadata,
   });
 
-  await publishRealtimeEvent({
+  return {
     type: "message:created",
     message: messageType === "scrim_response" ? "Scrim request updated." : "New scrim request.",
     tone: "success",
     teamIds: [hostTeamId, requestingTeamId],
     conversationId: conversation.id,
-  });
+  };
 }
 
 export async function createScrimPostHandler(req, res) {
-  const { hostTeamId, startsAt, endsAt, notes } = req.body ?? {};
+  const { hostTeamId, startsAt, endsAt, notes, additionalStarts } = req.body ?? {};
 
   if (!Number.isInteger(hostTeamId) || !isValidIsoDate(startsAt) || !isValidIsoDate(endsAt)) {
     return res.status(400).json({
@@ -89,6 +96,8 @@ export async function createScrimPostHandler(req, res) {
     return res.status(400).json({ message: "endsAt must be after startsAt." });
   }
 
+  const starts = weeklyStarts(startsAt, additionalStarts);
+  if (!starts) return res.status(400).json({ message: "Choose up to eight weekly dates." });
   if (!isThirtyMinuteBoundary(startsAt)) {
     return res.status(400).json({ message: "startsAt must be on the hour or half-hour." });
   }
@@ -111,11 +120,25 @@ export async function createScrimPostHandler(req, res) {
     const result = await db.query(
       `INSERT INTO scrim_posts
        (host_team_id, title_id, starts_at, ends_at, notes, status, created_by_account_id)
-       VALUES ($1, $2, $3, $4, $5, 'open', $6)
+       SELECT $1, $2, start_at, start_at + ($4::timestamp - $7::timestamp), $5, 'open', $6
+       FROM unnest($3::timestamp[]) AS start_at
+       WHERE NOT EXISTS (
+         SELECT 1 FROM unnest($3::timestamp[]) AS d
+         WHERE team_is_booked($1, d, d + ($4::timestamp - $7::timestamp))
+       )
        RETURNING id, host_team_id, title_id, starts_at, ends_at, notes, status, created_by_account_id, created_at`,
-      [hostTeamId, titleId, startsAt, endsAt, notes ?? null, req.auth.accountId],
+      [
+        hostTeamId,
+        titleId,
+        starts,
+        new Date(endsAt).toISOString(),
+        notes ?? null,
+        req.auth.accountId,
+        starts[0],
+      ],
     );
 
+    if (!result.rowCount) return bookingConflict(res);
     const row = result.rows[0];
     const decorated = await db.query(
       `SELECT
@@ -130,7 +153,9 @@ export async function createScrimPostHandler(req, res) {
       [row.id],
     );
 
-    return res.status(201).json({ post: toScrimPostDto(decorated.rows[0]) });
+    return res
+      .status(201)
+      .json({ post: toScrimPostDto(decorated.rows[0]), count: result.rowCount });
   } catch (error) {
     console.error("Create scrim post failed:", error);
     return res.status(500).json({ message: "Internal server error." });
@@ -161,7 +186,8 @@ export async function listScrimPostsHandler(req, res) {
          sp.id, sp.host_team_id, t.name AS host_team_name,
          sp.title_id, ti.name AS title_name,
          sp.starts_at, sp.ends_at, sp.notes, sp.status,
-         sp.created_by_account_id, sp.created_at
+         sp.created_by_account_id, sp.created_at,
+         team_is_booked(sp.host_team_id, sp.starts_at, sp.ends_at) AS host_busy
        FROM scrim_posts sp
        JOIN teams t ON t.id = sp.host_team_id
        JOIN titles ti ON ti.id = sp.title_id
@@ -201,8 +227,10 @@ export async function createScrimApplicationHandler(req, res) {
     }
 
     const postResult = await db.query(
-      "SELECT id, host_team_id, title_id, starts_at, status FROM scrim_posts WHERE id = $1",
-      [postId],
+      `SELECT id, host_team_id, title_id, starts_at, status,
+       team_is_booked(host_team_id, starts_at, ends_at) OR team_is_booked($2, starts_at, ends_at) AS busy
+       FROM scrim_posts WHERE id = $1`,
+      [postId, requestingTeamId],
     );
     if (postResult.rowCount === 0) {
       return res.status(404).json({ message: "Scrim post not found." });
@@ -213,6 +241,7 @@ export async function createScrimApplicationHandler(req, res) {
       return res.status(400).json({ message: "Scrim post is not open." });
     }
 
+    if (post.busy) return bookingConflict(res);
     if (post.host_team_id === requestingTeamId) {
       return res.status(400).json({ message: "Host team cannot apply to its own post." });
     }
@@ -262,18 +291,20 @@ export async function createScrimApplicationHandler(req, res) {
         [updateResult.rows[0].id],
       );
 
-      await createScrimConversationMessage(db, {
-        hostTeamId: post.host_team_id,
-        requestingTeamId,
-        accountId: req.auth.accountId,
-        body: (message ?? "").trim() || "Requested a scrim.",
-        messageType: "scrim_request",
-        metadata: {
-          scrimPostId: postId,
-          scrimApplicationId: updateResult.rows[0].id,
-          startsAt: post.starts_at,
-        },
-      });
+      await publishRealtimeEvent(
+        await createScrimConversationMessage(db, {
+          hostTeamId: post.host_team_id,
+          requestingTeamId,
+          accountId: req.auth.accountId,
+          body: (message ?? "").trim() || "Requested a scrim.",
+          messageType: "scrim_request",
+          metadata: {
+            scrimPostId: postId,
+            scrimApplicationId: updateResult.rows[0].id,
+            startsAt: post.starts_at,
+          },
+        }),
+      );
 
       return res.status(201).json({ application: toScrimApplicationDto(decorated.rows[0]) });
     }
@@ -296,18 +327,20 @@ export async function createScrimApplicationHandler(req, res) {
       [result.rows[0].id],
     );
 
-    await createScrimConversationMessage(db, {
-      hostTeamId: post.host_team_id,
-      requestingTeamId,
-      accountId: req.auth.accountId,
-      body: (message ?? "").trim() || "Requested a scrim.",
-      messageType: "scrim_request",
-      metadata: {
-        scrimPostId: postId,
-        scrimApplicationId: result.rows[0].id,
-        startsAt: post.starts_at,
-      },
-    });
+    await publishRealtimeEvent(
+      await createScrimConversationMessage(db, {
+        hostTeamId: post.host_team_id,
+        requestingTeamId,
+        accountId: req.auth.accountId,
+        body: (message ?? "").trim() || "Requested a scrim.",
+        messageType: "scrim_request",
+        metadata: {
+          scrimPostId: postId,
+          scrimApplicationId: result.rows[0].id,
+          startsAt: post.starts_at,
+        },
+      }),
+    );
 
     return res.status(201).json({ application: toScrimApplicationDto(decorated.rows[0]) });
   } catch (error) {
@@ -336,7 +369,9 @@ export async function listScrimPostApplicationsHandler(req, res) {
 
   try {
     const db = req.app.locals.pool;
-    const postResult = await db.query("SELECT id, host_team_id FROM scrim_posts WHERE id = $1", [postId]);
+    const postResult = await db.query("SELECT id, host_team_id FROM scrim_posts WHERE id = $1", [
+      postId,
+    ]);
     if (postResult.rowCount === 0) {
       return res.status(404).json({ message: "Scrim post not found." });
     }
@@ -355,9 +390,11 @@ export async function listScrimPostApplicationsHandler(req, res) {
     const result = await db.query(
       `SELECT
          sa.id, sa.scrim_post_id, sa.requesting_team_id, t.name AS requesting_team_name,
-         sa.requested_by_account_id, sa.message, sa.status, sa.created_at
+         sa.requested_by_account_id, sa.message, sa.status, sa.created_at,
+         team_is_booked(sa.requesting_team_id, sp.starts_at, sp.ends_at) AS requesting_busy
        FROM scrim_applications sa
        JOIN teams t ON t.id = sa.requesting_team_id
+       JOIN scrim_posts sp ON sp.id = sa.scrim_post_id
        WHERE sa.scrim_post_id = $1
          AND ($2::text IS NULL OR sa.status = $2)
        ORDER BY sa.created_at ASC`,
@@ -406,15 +443,17 @@ export async function decideScrimApplicationHandler(req, res) {
     return res.status(400).json({ message: "applicationId and decision are required." });
   }
 
+  let db;
   try {
-    const db = req.app.locals.pool;
+    db = await req.app.locals.pool.connect();
+    await db.query("BEGIN");
     const applicationResult = await db.query(
       `SELECT
          sa.id, sa.scrim_post_id, sa.requesting_team_id, sa.status AS application_status,
-         sp.host_team_id, sp.starts_at, sp.status AS post_status
+         sp.host_team_id, sp.starts_at, sp.ends_at, sp.status AS post_status
        FROM scrim_applications sa
        JOIN scrim_posts sp ON sp.id = sa.scrim_post_id
-       WHERE sa.id = $1`,
+       WHERE sa.id = $1 FOR UPDATE OF sp`,
       [applicationId],
     );
 
@@ -441,11 +480,13 @@ export async function decideScrimApplicationHandler(req, res) {
     const updateApplicationResult = await db.query(
       `UPDATE scrim_applications
        SET status = $2
-       WHERE id = $1
+       WHERE id = $1 AND status = 'pending'
        RETURNING id, scrim_post_id, requesting_team_id, requested_by_account_id, message, status, created_at`,
       [applicationId, decision],
     );
 
+    if (!updateApplicationResult.rowCount)
+      return res.status(409).json({ message: "Application already reviewed." });
     if (decision === "accepted") {
       await db.query(
         `UPDATE scrim_applications
@@ -456,24 +497,19 @@ export async function decideScrimApplicationHandler(req, res) {
         [record.scrim_post_id, applicationId],
       );
 
-      await db.query("UPDATE scrim_posts SET status = 'closed' WHERE id = $1", [record.scrim_post_id]);
+      await db.query("UPDATE scrim_posts SET status = 'closed' WHERE id = $1", [
+        record.scrim_post_id,
+      ]);
 
       await db.query(
-        `INSERT INTO scrims (team1_id, team2_id, scheduled_at, status, requested_by_team_id)
-         VALUES ($1, $2, $3, 'confirmed', $2)
-         RETURNING id, team1_id, team2_id, scheduled_at, status, requested_by_team_id`,
-        [record.host_team_id, record.requesting_team_id, record.starts_at],
+        `INSERT INTO scrims (team1_id, team2_id, scheduled_at, status, requested_by_team_id, duration)
+         SELECT host_team_id, $1, starts_at, 'confirmed', $1, ends_at - starts_at
+         FROM scrim_posts WHERE id = $2`,
+        [record.requesting_team_id, record.scrim_post_id],
       );
-
-      await publishRealtimeEvent({
-        type: "scrim:confirmed",
-        message: "Scrim application accepted.",
-        tone: "success",
-        teamIds: [record.host_team_id, record.requesting_team_id],
-      });
     }
 
-    await createScrimConversationMessage(db, {
+    const notification = await createScrimConversationMessage(db, {
       hostTeamId: record.host_team_id,
       requestingTeamId: record.requesting_team_id,
       accountId: req.auth.accountId,
@@ -497,9 +533,29 @@ export async function decideScrimApplicationHandler(req, res) {
       [updateApplicationResult.rows[0].id],
     );
 
+    await db.query("COMMIT");
+    db.release();
+    db = null;
+    if (decision === "accepted")
+      await publishRealtimeEvent({
+        type: "scrim:confirmed",
+        message: "Scrim application accepted.",
+        tone: "success",
+        teamIds: [record.host_team_id, record.requesting_team_id],
+      });
+    await publishRealtimeEvent(notification);
     return res.status(200).json({ application: toScrimApplicationDto(decorated.rows[0]) });
   } catch (error) {
+    if (error.code === "23P01") return bookingConflict(res);
     console.error("Decide scrim application failed:", error);
     return res.status(500).json({ message: "Internal server error." });
+  } finally {
+    if (db) {
+      try {
+        await db.query("ROLLBACK");
+      } finally {
+        db.release();
+      }
+    }
   }
 }

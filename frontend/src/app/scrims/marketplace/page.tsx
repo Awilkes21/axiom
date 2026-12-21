@@ -5,11 +5,11 @@ import Link from "next/link";
 import { Plus, MessageSquare, ChevronRight } from "lucide-react";
 import { useWorkspace } from "@/components/layout/page-shell";
 import { Loading, Problem, Empty, Title, Status, Monogram } from "@/components/ui";
+import { Apply } from "@/components/calendar/apply";
 import { ScrimForm } from "@/components/calendar/scrim-form";
 import { useAction, useRequest } from "@/hooks/use-request";
 import { useRealtimeEvents } from "@/hooks/use-realtime-events";
 import {
-  applyToScrimPost,
   decideScrimApplication,
   getTeamDetails,
   getTeamAvailability,
@@ -19,7 +19,8 @@ import {
   listScrimPostApplications,
 } from "@/lib/api/endpoints";
 import { day, localDate, manages, midnight, time, zone } from "@/lib/schedule";
-import type { ScrimPost, Team, ScrimApplication } from "@/types/domain";
+import type { ScrimPost, Team } from "@/types/domain";
+import { type Coverage, conflict, coverageFor, lineupSize, lineupLabel } from "@/lib/practice";
 import "./market.css";
 
 export default function Marketplace() {
@@ -43,9 +44,9 @@ function Market({ team }: { team?: Team }) {
         : "Open scrims",
   );
   const [create, open] = useState(false),
-    [id, select] = useState(0),
+    [id, select] = useState(Number(params.get("postId")) || 0),
     [q, search] = useState(""),
-    [only, filter] = useState(false);
+    [only, filter] = useState(params.get("fit") === "1");
   const d = params.get("date") ?? "";
   const [date, pick] = useState(
     /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d)) ? d : "",
@@ -73,8 +74,13 @@ function Market({ team }: { team?: Team }) {
       (a) => a.scrimPostId === p.id && a.requestingTeamId === team?.id,
     );
   }
-  function coverage(p: ScrimPost) {
-    return hours.data?.slots.find((s) => s.startsAt === p.startsAt);
+  const coverage =
+    hours.data && details.data
+      ? coverageFor(details.data.members, hours.data, lineupSize(game?.name))
+      : undefined;
+  const lineups = new Map(posts.data?.posts.map((p) => [p.id, coverage?.(p.startsAt, p.endsAt)]));
+  function blocked(p: ScrimPost) {
+    return p.hostBusy || conflict(matches, p.startsAt, p.endsAt)?.status === "confirmed";
   }
   function refresh() {
     posts.refresh();
@@ -83,6 +89,8 @@ function Market({ team }: { team?: Team }) {
   }
   useRealtimeEvents((e) => {
     if (e.type === "message:created" || e.type.startsWith("scrim:")) refresh();
+    if (e.teamId === team?.id && e.type === "availability:updated") hours.refresh();
+    if (e.teamId === team?.id && e.type === "lineup:updated") details.refresh();
   });
   const list = (posts.data?.posts ?? [])
     .filter((p) => {
@@ -92,7 +100,7 @@ function Market({ team }: { team?: Team }) {
       if (sent && !applied(p)) return false;
       return (
         (!date || date === localDate(p.startsAt)) &&
-        (!only || coverage(p)?.allAvailable) &&
+        (!only || (lineups.get(p.id)?.ready && !blocked(p))) &&
         [p.hostTeamName, p.notes, p.titleName]
           .join(" ")
           .toLowerCase()
@@ -101,16 +109,14 @@ function Market({ team }: { team?: Team }) {
     })
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   const selected = list.find((p) => p.id === id) ?? list[0];
-  const clash =
-    selected &&
-    matches.find(
-      (m) =>
-        m.status !== "canceled" &&
-        m.scheduledAt >= selected.startsAt &&
-        m.scheduledAt < selected.endsAt,
-    );
+  const clash = selected && conflict(matches, selected.startsAt, selected.endsAt);
+  const lineup = selected && lineups.get(selected.id);
   const loading =
-    posts.loading || details.loading || applications.loading || (only && hours.loading);
+    posts.loading ||
+    details.loading ||
+    applications.loading ||
+    feed.loading ||
+    (only && hours.loading);
   return (
     <>
       <Title
@@ -156,8 +162,12 @@ function Market({ team }: { team?: Team }) {
             />
             {team && (
               <label className="check">
-                <input type="checkbox" checked={only} onChange={(e) => filter(e.target.checked)} />
-                Full roster at start
+                <input
+                  type="checkbox"
+                  checked={only}
+                  onChange={(e) => filter(e.target.checked)}
+                />
+                Lineup available throughout
               </label>
             )}
             {(q || date || only) && (
@@ -183,7 +193,10 @@ function Market({ team }: { team?: Team }) {
           }}
         />
         {only && !date && (
-          <small>Checking the next 14 days. Choose a date for later openings.</small>
+          <small>
+            Next 14 days · Includes substitutes and excludes booked times. Pick a date to look
+            further ahead.
+          </small>
         )}
         {!team && (
           <Empty href={game ? "/games/" + game.slug : "/"} action="Create a team">
@@ -206,7 +219,7 @@ function Market({ team }: { team?: Team }) {
               <div className="listing overline">
                 <span>Start · {zone()}</span>
                 <span>{mine ? "Posting" : "Opponent"}</span>
-                <span>Available</span>
+                <span>Lineup</span>
                 <span>Notes</span>
               </div>
               {list.map((p) => (
@@ -231,13 +244,13 @@ function Market({ team }: { team?: Team }) {
                     <small>{applied(p)?.status ?? p.titleName}</small>
                   </span>
                   <span className="mono">
-                    {hours.data &&
-                    p.startsAt >= hours.data.windowStart &&
-                    p.startsAt < hours.data.windowEnd
-                      ? (coverage(p)?.availableCount ?? 0) +
-                        " / " +
-                        (details.data?.members.length ?? "–")
-                      : "–"}
+                    {blocked(p) ? (
+                      <small className="blocked">Booked</small>
+                    ) : lineups.get(p.id) ? (
+                      <LineupCount lineup={lineups.get(p.id)!} />
+                    ) : (
+                      "–"
+                    )}
                   </span>
                   <span className="notes">{p.notes || "—"}</span>
                   <ChevronRight />
@@ -257,17 +270,57 @@ function Market({ team }: { team?: Team }) {
                 </p>
               </div>
               {selected.notes && <p className="note-body">{selected.notes}</p>}
+              {lineup ? (
+                <div className="rule">
+                  <b className={lineup.ready ? "accent" : ""}>{lineupLabel(lineup)}</b>
+                  <p className="muted">
+                    {lineup.ready
+                      ? lineup.starters.length >= lineup.size
+                        ? "Starters cover the full block."
+                        : "Full block with substitutes."
+                      : "Short " +
+                        (lineup.size - lineup.starters.length - lineup.subs.length) +
+                        " for the full block."}
+                  </p>
+                </div>
+              ) : (
+                team &&
+                !hours.loading &&
+                (date === localDate(selected.startsAt) ? (
+                  <small>Full block outside the availability window.</small>
+                ) : (
+                  <button
+                    className="link"
+                    onClick={() => {
+                      pick(localDate(selected.startsAt));
+                      select(selected.id);
+                    }}
+                  >
+                    Check this date’s lineup
+                  </button>
+                ))
+              )}
+              {selected.hostBusy && !mine && clash?.status !== "confirmed" && (
+                <p className="warn">The host is already booked.</p>
+              )}
               {clash && (
                 <p className="warn">
-                  {clash.opponent.name} is on your calendar at {time(clash.scheduledAt)}.
+                  {clash.status === "confirmed" ? "Already booked" : "Pending invite"} ·{" "}
+                  {clash.opponent.name} at {time(clash.scheduledAt)}.
                 </p>
               )}
               {manager && team ? (
                 mine ? (
-                  <Applicants post={selected} refresh={refresh} team={team} />
+                  <Applicants
+                    blocked={!!blocked(selected) || !!feed.error}
+                    post={selected}
+                    refresh={refresh}
+                    team={team}
+                  />
                 ) : (
                   <Apply
                     post={selected}
+                    blocked={!!blocked(selected) || !!feed.error}
                     team={team}
                     current={applied(selected)}
                     refresh={refresh}
@@ -295,69 +348,49 @@ function Market({ team }: { team?: Team }) {
           initial={date ? midnight(date + "T00:00") : midnight()}
           matches={matches}
           close={() => open(false)}
-          done={(d, direct) => {
+          done={(d, direct, count) => {
             open(false);
             refresh();
             if (!direct) show("My postings");
-            notify(direct ? "Invite sent." : "Opening posted for " + day(d) + ".");
+            notify(
+              count > 1
+                ? count + (direct ? " invites sent." : " openings posted.")
+                : direct
+                  ? "Invite sent."
+                  : "Opening posted for " + day(d) + ".",
+            );
           }}
         />
       )}
     </>
   );
 }
-function Apply({
-  post,
-  team,
-  current,
-  refresh,
-}: {
-  post: ScrimPost;
-  team: Team;
-  current?: ScrimApplication;
-  refresh: () => void;
-}) {
-  const [message, edit] = useState("");
-  const { notify } = useWorkspace();
-  const { busy, run, error } = useAction();
-  if (current && ["pending", "accepted"].includes(current.status))
-    return <Status value={current.status} label={"Request " + current.status} />;
+function LineupCount({ lineup }: { lineup: Coverage }) {
   return (
-    <form
-      className="stack rule"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void run(
-          () => applyToScrimPost(post.id, team.id, message.trim()),
-          () => {
-            notify("Request sent.");
-            refresh();
-          },
-        );
-      }}
-    >
-      <label>
-        Message to host (optional)
-        <textarea
-          maxLength={500}
-          placeholder="Map or server preferences…"
-          value={message}
-          onChange={(e) => edit(e.target.value)}
-        />
-      </label>
-      <Problem text={error} />
-      <button className="primary" disabled={busy}>
-        {busy ? "Sending…" : "Apply as " + team.name}
-      </button>
-    </form>
+    <>
+      <span className={lineup.ready ? "accent" : ""}>
+        {Math.min(lineup.starters.length, lineup.size)}/{lineup.size}
+      </span>
+      <small>{lineup.subs.length === 1 ? "+1 sub" : "+" + lineup.subs.length + " subs"}</small>
+    </>
   );
 }
-function Applicants({ post, team, refresh }: { post: ScrimPost; team: Team; refresh: () => void }) {
+function Applicants({
+  post,
+  team,
+  refresh,
+  blocked,
+}: {
+  blocked: boolean;
+  post: ScrimPost;
+  team: Team;
+  refresh: () => void;
+}) {
   const { notify } = useWorkspace();
   const list = useRequest(String(post.id), () => listScrimPostApplications(post.id));
   const { busy, run, error } = useAction();
   useRealtimeEvents((e) => {
-    if (e.type === "message:created") list.refresh();
+    if (e.type === "message:created" || e.type.startsWith("scrim:")) list.refresh();
   });
   return (
     <div className="stack rule">
@@ -375,12 +408,15 @@ function Applicants({ post, team, refresh }: { post: ScrimPost; team: Team; refr
               <Status value={a.status} />
             </div>
             <p>{a.message}</p>
+            {a.status === "pending" && a.requestingBusy && (
+              <small className="blocked">Opponent already booked</small>
+            )}
             {a.status === "pending" && (
               <div className="actions">
                 {(["accepted", "rejected"] as const).map((d) => (
                   <button
                     key={d}
-                    disabled={busy}
+                    disabled={busy || (d === "accepted" && (blocked || a.requestingBusy))}
                     className={d === "accepted" ? "primary" : "secondary"}
                     onClick={() => {
                       if (
@@ -393,7 +429,9 @@ function Applicants({ post, team, refresh }: { post: ScrimPost; team: Team; refr
                         void run(
                           () => decideScrimApplication(a.id, d),
                           () => {
-                            notify(d === "accepted" ? "Scrim confirmed." : "Application declined.");
+                            notify(
+                              d === "accepted" ? "Scrim confirmed." : "Application declined.",
+                            );
                             refresh();
                             list.refresh();
                           },

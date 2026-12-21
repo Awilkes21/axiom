@@ -1,3 +1,4 @@
+import { publishRealtimeEvent } from "../services/realtime.service.js";
 import { hasMembershipOnTeam } from "../services/permissions.service.js";
 
 const DEFAULT_AVAILABILITY_DAYS = 7;
@@ -9,6 +10,8 @@ function toCalendarScrimDto(scrimRow) {
   const dto = {
     id: scrimRow.id,
     scheduledAt: iso,
+    endsAt: scrimRow.ends_at,
+    opponentBusy: scrimRow.opponent_busy,
     opponent: {
       id: scrimRow.opponent_team_id,
       name: scrimRow.opponent_team_name,
@@ -122,19 +125,20 @@ export async function getTeamCalendarScrimsHandler(req, res) {
     const scrimsResult = await db.query(
       `SELECT
          s.id,
-         s.scheduled_at,
+         s.scheduled_at, s.scheduled_at + s.duration AS ends_at,
          s.status,
          s.requested_by_team_id,
          CASE
            WHEN s.team1_id = $1 THEN s.team2_id
            ELSE s.team1_id
          END AS opponent_team_id,
-         opponent.name AS opponent_team_name
+         opponent.name AS opponent_team_name,
+         s.status = 'pending' AND team_is_booked(opponent.id, s.scheduled_at, s.scheduled_at + s.duration) AS opponent_busy
        FROM scrims s
        JOIN teams opponent
          ON opponent.id = CASE WHEN s.team1_id = $1 THEN s.team2_id ELSE s.team1_id END
        WHERE (s.team1_id = $1 OR s.team2_id = $1)
-         AND ($2::boolean = false OR s.scheduled_at >= NOW())
+         AND ($2::boolean = false OR s.scheduled_at + s.duration > (NOW() AT TIME ZONE 'UTC'))
        ORDER BY s.scheduled_at ASC`,
       [teamId, upcoming],
     );
@@ -187,6 +191,7 @@ export async function getTeamAvailabilityHandler(req, res) {
          COUNT(DISTINCT ta.account_id)::INT AS available_count,
          member_count.count AS member_count
        FROM team_availability ta
+       JOIN team_memberships tm ON tm.team_id = ta.team_id AND tm.account_id = ta.account_id
        CROSS JOIN member_count
        WHERE ta.team_id = $1
          AND ta.slot_start >= $2
@@ -266,6 +271,7 @@ export async function updateTeamAvailabilityHandler(req, res) {
       );
     }
 
+    await publishRealtimeEvent({type: "availability:updated", teamId});
     return res.status(200).json({
       teamId,
       windowStart: windowStart.toISOString(),

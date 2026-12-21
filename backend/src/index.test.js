@@ -1,6 +1,6 @@
 import request from "supertest";
 import bcrypt from "bcryptjs";
-import { jest } from "@jest/globals";
+import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import jwt from "jsonwebtoken";
 import app from "./index.js";
 
@@ -1451,7 +1451,9 @@ describe("Backend routes", () => {
   });
 
   it("PATCH /scrim-applications/:applicationId/decision should accept application", async () => {
-    app.locals.pool.query
+    const client = {query: app.locals.pool.query, release: jest.fn()};
+    app.locals.pool.connect = jest.fn().mockResolvedValue(client);
+    app.locals.pool.query.mockResolvedValueOnce({})
       .mockResolvedValueOnce({
         rowCount: 1,
         rows: [
@@ -1539,6 +1541,8 @@ describe("Backend routes", () => {
       .send({ decision: "accepted" });
 
     expect(res.statusCode).toBe(200);
+    expect(client.query).toHaveBeenLastCalledWith("COMMIT");
+    expect(client.release).toHaveBeenCalled();
     expect(res.body.application).toMatchObject({
       id: 70,
       scrimPostId: 50,

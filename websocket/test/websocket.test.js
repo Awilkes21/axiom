@@ -158,6 +158,7 @@ test("team-scoped events are delivered only to subscribed clients", async () => 
       teamIds: [99],
     });
 
+    const silent = expectNoEvent(otherClient, "realtime:event");
     const deliveredMessage = nextEvent(teamClient, "realtime:event");
     const response = await fetch(`http://127.0.0.1:${healthPort}/events`, {
       method: "POST",
@@ -175,7 +176,17 @@ test("team-scoped events are delivered only to subscribed clients", async () => 
       teamIds: [3],
       message: "Team 3 update",
     });
-    await expectNoEvent(otherClient, "realtime:event");
+    for(const type of ["availability:updated", "lineup:updated"]) {
+      const incoming = nextEvent(teamClient, "realtime:event");
+      const changed = await fetch(`http://127.0.0.1:${healthPort}/events`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({type,teamId:3}),
+      });
+      assert.equal(changed.status,202);
+      assert.deepEqual(await incoming,{type,teamId:3});
+    }
+    await silent;
   } finally {
     teamClient.disconnect();
     otherClient.disconnect();

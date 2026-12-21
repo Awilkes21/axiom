@@ -26,6 +26,7 @@ export type TeamMember = {
   teamId: number;
   displayName?: string | null;
   email?: string;
+  lineupRole?: "starter" | "sub" | "staff" | null;
   role: "player" | "sub" | "coach" | "manager" | "admin";
 };
 
@@ -43,6 +44,8 @@ export type TeamDetails = {
 export type CalendarScrim = {
   id: number;
   scheduledAt: string;
+  endsAt: string;
+  opponentBusy?: boolean;
   opponent: {
     id: number;
     name: string;
@@ -82,6 +85,7 @@ export type ScrimPost = {
   id: number;
   hostTeamId: number;
   hostTeamName: string;
+  hostBusy?: boolean;
   titleId: number;
   titleName: string;
   startsAt: string;
@@ -97,6 +101,7 @@ export type ScrimApplication = {
   scrimPostId: number;
   requestingTeamId: number;
   requestingTeamName: string;
+  requestingBusy?: boolean;
   requestedByAccountId: number;
   message: string | null;
   status: "pending" | "accepted" | "rejected" | "withdrawn";

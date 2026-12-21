@@ -1,3 +1,4 @@
+import { bookingConflict, weeklyStarts } from "../services/practice.service.js";
 import { hasMembershipOnTeam, hasTeamManagementAccess } from "../services/permissions.service.js";
 import { publishRealtimeEvent } from "../services/realtime.service.js";
 
@@ -14,6 +15,7 @@ function toScrimDto(scrimRow) {
     team1Id: scrimRow.team1_id,
     team2Id: scrimRow.team2_id,
     scheduledAt: scrimRow.scheduled_at,
+    endsAt: scrimRow.ends_at,
     status: scrimRow.status,
   };
 
@@ -43,7 +45,19 @@ async function getScrimForResponse(db, scrimId) {
 }
 
 export async function createScrimHandler(req, res) {
-  const { team1Id, team2Id, scheduledAt } = req.body ?? {};
+  const { team1Id, team2Id, scheduledAt, durationMinutes = 120, additionalStarts } = req.body ?? {};
+  const starts = weeklyStarts(scheduledAt, additionalStarts);
+  if (
+    !starts ||
+    !Number.isInteger(durationMinutes) ||
+    durationMinutes < 30 ||
+    durationMinutes > 240 ||
+    durationMinutes % 30
+  ) {
+    return res
+      .status(400)
+      .json({ message: "Choose a 30–240 minute block and up to eight weekly dates." });
+  }
 
   if (
     !Number.isInteger(team1Id) ||
@@ -69,17 +83,22 @@ export async function createScrimHandler(req, res) {
 
     const requestedByTeamId = canManageTeam1 ? team1Id : team2Id;
     const result = await db.query(
-      `INSERT INTO scrims (team1_id, team2_id, scheduled_at, status, requested_by_team_id)
-       VALUES ($1, $2, $3, 'pending', $4)
-       RETURNING id, team1_id, team2_id, scheduled_at, status, requested_by_team_id`,
-      [team1Id, team2Id, scheduledAt, requestedByTeamId],
+      `INSERT INTO scrims (team1_id, team2_id, scheduled_at, status, requested_by_team_id, duration)
+       SELECT $1, $2, start_at, 'pending', $4, make_interval(mins => $5)
+       FROM unnest($3::timestamp[]) AS start_at
+       WHERE EXISTS (SELECT 1 FROM teams a JOIN teams b ON b.title_id = a.title_id WHERE a.id = $1 AND b.id = $2)
+       RETURNING id, team1_id, team2_id, scheduled_at, scheduled_at + duration AS ends_at, status, requested_by_team_id`,
+      [team1Id, team2Id, starts, requestedByTeamId, durationMinutes],
     );
 
+    if (!result.rowCount)
+      return res.status(400).json({ message: "Choose teams playing the same game." });
     const scrim = toScrimDto(result.rows[0]);
     await publishScrimEvent("scrim:invite", "Scrim invite received.", scrim);
 
-    return res.status(201).json({ scrim });
+    return res.status(201).json({ scrim, count: result.rowCount });
   } catch (error) {
+    if (error.code === "23P01") return bookingConflict(res);
     console.error("Create scrim failed:", error);
     return res.status(500).json({ message: "Internal server error." });
   }
@@ -114,7 +133,7 @@ export async function listScrimsHandler(req, res) {
     }
 
     const result = await db.query(
-      `SELECT s.id, s.team1_id, s.team2_id, s.scheduled_at, s.status, s.requested_by_team_id
+      `SELECT s.id, s.team1_id, s.team2_id, s.scheduled_at, s.scheduled_at + s.duration AS ends_at, s.status, s.requested_by_team_id
        FROM scrims s
        JOIN teams t1 ON t1.id = s.team1_id
        JOIN teams t2 ON t2.id = s.team2_id
@@ -187,16 +206,8 @@ export async function updateScrimHandler(req, res) {
       return res.status(400).json({ message: "team IDs must differ." });
     }
 
-    const canManageTeam1 = await hasTeamManagementAccess(
-      db,
-      req.auth.accountId,
-      effectiveTeam1Id,
-    );
-    const canManageTeam2 = await hasTeamManagementAccess(
-      db,
-      req.auth.accountId,
-      effectiveTeam2Id,
-    );
+    const canManageTeam1 = await hasTeamManagementAccess(db, req.auth.accountId, effectiveTeam1Id);
+    const canManageTeam2 = await hasTeamManagementAccess(db, req.auth.accountId, effectiveTeam2Id);
 
     if (!canManageTeam1 && !canManageTeam2) {
       return res.status(403).json({
@@ -210,8 +221,13 @@ export async function updateScrimHandler(req, res) {
            team2_id = COALESCE($3, team2_id),
            scheduled_at = COALESCE($4, scheduled_at)
        WHERE id = $1
-       RETURNING id, team1_id, team2_id, scheduled_at, status, requested_by_team_id`,
-      [scrimId, team1Id ?? null, team2Id ?? null, scheduledAt ?? null],
+       RETURNING id, team1_id, team2_id, scheduled_at, scheduled_at + duration AS ends_at, status, requested_by_team_id`,
+      [
+        scrimId,
+        team1Id ?? null,
+        team2Id ?? null,
+        scheduledAt ? new Date(scheduledAt).toISOString() : null,
+      ],
     );
 
     const scrim = toScrimDto(result.rows[0]);
@@ -219,6 +235,7 @@ export async function updateScrimHandler(req, res) {
 
     return res.status(200).json({ scrim });
   } catch (error) {
+    if (error.code === "23P01") return bookingConflict(res);
     console.error("Update scrim failed:", error);
     return res.status(500).json({ message: "Internal server error." });
   }
@@ -262,16 +279,19 @@ export async function confirmScrimHandler(req, res) {
     const result = await db.query(
       `UPDATE scrims
        SET status = 'confirmed'
-       WHERE id = $1
-       RETURNING id, team1_id, team2_id, scheduled_at, status, requested_by_team_id`,
+       WHERE id = $1 AND status = 'pending'
+       RETURNING id, team1_id, team2_id, scheduled_at, scheduled_at + duration AS ends_at, status, requested_by_team_id`,
       [scrimId],
     );
 
+    if (!result.rowCount)
+      return res.status(409).json({ message: "This invitation is no longer pending." });
     const scrim = toScrimDto(result.rows[0]);
     await publishScrimEvent("scrim:confirmed", "Scrim confirmed.", scrim);
 
     return res.status(200).json({ scrim });
   } catch (error) {
+    if (error.code === "23P01") return bookingConflict(res);
     console.error("Confirm scrim failed:", error);
     return res.status(500).json({ message: "Internal server error." });
   }
@@ -316,7 +336,7 @@ export async function cancelScrimHandler(req, res) {
       `UPDATE scrims
        SET status = 'canceled'
        WHERE id = $1
-       RETURNING id, team1_id, team2_id, scheduled_at, status, requested_by_team_id`,
+       RETURNING id, team1_id, team2_id, scheduled_at, scheduled_at + duration AS ends_at, status, requested_by_team_id`,
       [scrimId],
     );
 
@@ -391,11 +411,13 @@ export async function respondToScrimInviteHandler(req, res) {
     const result = await db.query(
       `UPDATE scrims
        SET status = $2
-       WHERE id = $1
-       RETURNING id, team1_id, team2_id, scheduled_at, status, requested_by_team_id`,
+       WHERE id = $1 AND status = 'pending'
+       RETURNING id, team1_id, team2_id, scheduled_at, scheduled_at + duration AS ends_at, status, requested_by_team_id`,
       [scrimId, nextStatus],
     );
 
+    if (!result.rowCount)
+      return res.status(409).json({ message: "This invitation is no longer pending." });
     const scrim = toScrimDto(result.rows[0]);
     const eventType = decision === "accepted" ? "scrim:invite:accepted" : "scrim:invite:rejected";
     const message = decision === "accepted" ? "Scrim invite accepted." : "Scrim invite rejected.";
@@ -403,6 +425,7 @@ export async function respondToScrimInviteHandler(req, res) {
 
     return res.status(200).json({ scrim });
   } catch (error) {
+    if (error.code === "23P01") return bookingConflict(res);
     console.error("Respond to scrim invite failed:", error);
     return res.status(500).json({ message: "Internal server error." });
   }

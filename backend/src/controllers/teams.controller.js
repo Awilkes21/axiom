@@ -1,3 +1,4 @@
+import { publishRealtimeEvent } from "../services/realtime.service.js";
 import {
   hasAnyManagementAccess,
   hasAnyMembership,
@@ -28,6 +29,7 @@ function toMembershipDto(membershipRow) {
     displayName: membershipRow.display_name,
     email: membershipRow.email,
     role: membershipRow.role,
+    lineupRole: membershipRow.lineup_role,
   };
 }
 
@@ -196,7 +198,7 @@ export async function getTeamHandler(req, res) {
     }
 
     const membersResult = await db.query(
-      `SELECT tm.account_id, tm.team_id, tm.role, a.email, a.display_name
+      `SELECT tm.account_id, tm.team_id, tm.role, tm.lineup_role, a.email, a.display_name
        FROM team_memberships tm
        JOIN accounts a ON a.id = tm.account_id
        WHERE tm.team_id = $1
@@ -512,7 +514,10 @@ export async function respondToTeamInvitationHandler(req, res) {
 export async function updateTeamMemberRoleHandler(req, res) {
   const teamId = Number(req.params.teamId);
   const accountId = Number(req.params.accountId);
-  const { role } = req.body ?? {};
+  const { role, lineupRole } = req.body ?? {};
+  if (lineupRole != null && !["starter", "sub", "staff"].includes(lineupRole)) {
+    return res.status(400).json({ message: "Choose a valid practice role." });
+  }
 
   if (!Number.isInteger(teamId) || !Number.isInteger(accountId) || !TEAM_ROLES.includes(role)) {
     return res.status(400).json({ message: "teamId, accountId, and valid role are required." });
@@ -563,12 +568,13 @@ export async function updateTeamMemberRoleHandler(req, res) {
 
     const result = await db.query(
       `UPDATE team_memberships
-       SET role = $3
+       SET role = $3, lineup_role = CASE WHEN $4 THEN $5 ELSE lineup_role END
        WHERE team_id = $1 AND account_id = $2
-       RETURNING account_id, team_id, role`,
-      [teamId, accountId, role],
+       RETURNING account_id, team_id, role, lineup_role`,
+      [teamId, accountId, role, lineupRole !== undefined, lineupRole ?? null],
     );
 
+    await publishRealtimeEvent({type: "lineup:updated", teamId});
     return res.status(200).json({ membership: toMembershipDto(result.rows[0]) });
   } catch (error) {
     console.error("Update team member role failed:", error);

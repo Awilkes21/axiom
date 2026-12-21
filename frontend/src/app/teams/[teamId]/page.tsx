@@ -129,7 +129,10 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
                   {me === p && <small> · You</small>}
                   {manager && p.displayName && <p className="muted">{p.email}</p>}
                 </div>
-                <span className="role">{p.role}</span>
+                <span className="role">
+                  {p.role}
+                  {p.lineupRole && <small> · {p.lineupRole}</small>}
+                </span>
                 {manager && (admin || !manages(p.role)) && (
                   <button
                     className="icon"
@@ -210,7 +213,9 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
           opponent={team}
           matches={ownSchedule.data?.scrims ?? []}
           close={close}
-          done={() => done("Scrim invite sent.")}
+          done={(_date, _direct, count) =>
+            done(count > 1 ? count + " invites sent." : "Scrim invite sent.")
+          }
         />
       )}
       {(person || modal === "member") && (
@@ -258,6 +263,7 @@ function Member({
 }: { details: TeamDetails; person?: TeamMember; admin: boolean } & EditorProps) {
   const { team, members } = details,
     { user } = useWorkspace();
+  const [lineup, setLineup] = useState(person?.lineupRole ?? "");
   const [role, assign] = useState<TeamMember["role"]>(person?.role ?? "player");
   const [q, search] = useState(""),
     [selected, pick] = useState<AccountSearchResult>();
@@ -266,7 +272,9 @@ function Member({
     () => searchAccounts(q.trim()),
     240,
   );
-  const options = results.data?.accounts.filter((a) => !members.some((m) => m.accountId === a.id));
+  const options = results.data?.accounts.filter(
+    (a) => !members.some((m) => m.accountId === a.id),
+  );
   const { busy, run, error } = useAction();
   return (
     <Modal title={person ? "Edit member" : "Invite member"} close={close}>
@@ -276,7 +284,13 @@ function Member({
           e.preventDefault();
           if (person)
             void run(
-              () => updateTeamMemberRole(team.id, person.accountId, role),
+              () =>
+                updateTeamMemberRole(
+                  team.id,
+                  person.accountId,
+                  role,
+                  (lineup || null) as TeamMember["lineupRole"],
+                ),
               () => done("Role updated."),
             );
           else if (selected)
@@ -326,10 +340,28 @@ function Member({
             ))}
           </select>
         </label>
+        {person && (
+          <label>
+            Practice lineup
+            <select value={lineup} onChange={(e) => setLineup(e.target.value)}>
+              <option value="">
+                Follow role ·{" "}
+                {role === "player" ? "Starter" : role === "sub" ? "Substitute" : "Staff"}
+              </option>
+              <option value="starter">Starter</option>
+              <option value="sub">Substitute</option>
+              <option value="staff">Staff</option>
+            </select>
+            <small>Changes availability counts without changing permissions.</small>
+          </label>
+        )}
         <Problem text={error || results.error} />
         <div className="between">
           <button
-            disabled={busy || (person ? role === person.role : !selected)}
+            disabled={
+              busy ||
+              (person ? role === person.role && lineup === (person.lineupRole ?? "") : !selected)
+            }
             className="primary"
           >
             {person ? "Update role" : "Send invite"}

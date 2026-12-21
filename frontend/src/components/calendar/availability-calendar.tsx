@@ -1,9 +1,20 @@
 "use client";
 import "./planner.css";
+import { lineupRole } from "@/lib/practice";
+import { useWorkspace } from "@/components/layout/page-shell";
 import { useRef, useState } from "react";
-import { day, halfHours, localDate, midnight, plusDays, time, weekOf, zone } from "@/lib/schedule";
+import {
+  day,
+  halfHours,
+  localDate,
+  midnight,
+  plusDays,
+  time,
+  weekOf,
+  zone,
+} from "@/lib/schedule";
 import { Modal, Problem, Loading } from "@/components/ui";
-import { getTeamAvailability, updateTeamAvailability } from "@/lib/api/endpoints";
+import { getTeamDetails, getTeamAvailability, updateTeamAvailability } from "@/lib/api/endpoints";
 import { useRequest, useAction } from "@/hooks/use-request";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import type { Team, TeamAvailability } from "@/types/domain";
@@ -81,7 +92,18 @@ function Editor({
   const times = days.map((d) =>
     halfHours(d).filter((s) => Math.floor(new Date(s).getHours() / 8) === period),
   );
-  const count = new Map(data.slots.map((s) => [s.startsAt, s.availableCount]));
+  const { user } = useWorkspace();
+  const roster = useRequest("players:" + team.id, () => getTeamDetails(team.id));
+  const players = new Set(
+    roster.data?.members.filter((m) => lineupRole(m) !== "staff").map((m) => m.accountId),
+  );
+  const playing = !!user && players.has(user.id);
+  const count = new Map(
+    data.slots.map((s) => [
+      s.startsAt,
+      s.availableAccountIds.filter((id) => players.has(id)).length,
+    ]),
+  );
   return (
     <Modal
       title="My availability"
@@ -103,7 +125,10 @@ function Editor({
             ))}
           </div>
         </div>
-        <p className="muted">Tap or drag to mark half hours. Counts include you when selected.</p>
+        <p className="muted">
+          Tap or drag to mark half hours. Counts show starters and substitutes.
+        </p>
+        <Problem text={roster.error} retry={roster.refresh} />
         <div
           className="painter"
           onPointerLeave={() => {
@@ -118,7 +143,9 @@ function Editor({
               <b>{day(d.toISOString())}</b>
               {times[i].map((s) => {
                 const selected = mine.has(s),
-                  n = (count.get(s) ?? 0) + Number(selected) - Number(original.includes(s));
+                  n =
+                    (count.get(s) ?? 0) +
+                    (playing ? Number(selected) - Number(original.includes(s)) : 0);
                 return (
                   <button
                     key={s}
@@ -136,7 +163,8 @@ function Editor({
                       }
                     }}
                     onPointerEnter={(e) => {
-                      if (e.buttons === 1 && painting.current !== null) paint(s, painting.current);
+                      if (e.buttons === 1 && painting.current !== null)
+                        paint(s, painting.current);
                     }}
                     onClick={(e) => {
                       if (e.detail === 0 || !mouse.current) {
@@ -155,7 +183,11 @@ function Editor({
         </div>
         <Problem text={error} />
         <div className="between">
-          <button className="link" disabled={!dirty || busy} onClick={() => set(new Set(original))}>
+          <button
+            className="link"
+            disabled={!dirty || busy}
+            onClick={() => set(new Set(original))}
+          >
             Reset changes
           </button>
           <button

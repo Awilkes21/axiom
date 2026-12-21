@@ -10,6 +10,7 @@ import { useAction, useRequest } from "@/hooks/use-request";
 import { useRealtimeEvents } from "@/hooks/use-realtime-events";
 import {
   getTeamDetails,
+  getTeamAvailability,
   getUpcomingScrims,
   cancelScrim,
   respondToScrimInvite,
@@ -29,7 +30,18 @@ import {
   incoming,
 } from "@/lib/schedule";
 import type { CalendarScrim, TeamAvailability, TeamDetails } from "@/types/domain";
-import { AvailabilityEditor, readWeek } from "./availability-calendar";
+import { AvailabilityEditor } from "./availability-calendar";
+import { BestTimes, LineupDetail } from "./best-times";
+import {
+  type Coverage,
+  conflict,
+  coverageFor,
+  endTime,
+  lineupLabel,
+  lineupRole,
+  lineupSize,
+  scrimEnd,
+} from "@/lib/practice";
 import { ScrimForm } from "./scrim-form";
 import { Invitations } from "@/components/invitations";
 
@@ -40,6 +52,9 @@ export function Planner({ calendar = false }: { calendar?: boolean }) {
   const [find, search] = useState(false);
   const id = Number(params.get("teamId")) || team?.id;
   const details = useRequest(id ? String(id) : null, () => getTeamDetails(id!));
+  useRealtimeEvents((event) => {
+    if (event.type === "lineup:updated" && event.teamId === id) details.refresh();
+  });
   const finder = (
     <button className="secondary" onClick={() => search(true)}>
       <Search />
@@ -76,7 +91,7 @@ export function Planner({ calendar = false }: { calendar?: boolean }) {
       ) : (
         details.data && (
           <Schedule
-            key={id + ":" + (params.get("date") ?? "")}
+            key={id + ":" + (params.get("date") ?? "") + ":" + (params.get("view") ?? "")}
             details={details.data}
             calendar={calendar}
             find={() => search(true)}
@@ -110,14 +125,23 @@ function Schedule({
   );
   const [index, pick] = useState(0),
     [focus, select] = useState(0);
-  const [view, change] = useState(calendar && !initial ? "Month" : "Week");
+  const [view, change] = useState(
+    role && params.get("view") === "best"
+      ? "Best times"
+      : calendar && !initial
+        ? "Month"
+        : "Week",
+  );
   const [editor, edit] = useState(false),
-    [booking, book] = useState<Date>();
+    [booking, book] = useState<{ date: Date; slot?: string; minutes?: number }>();
+  const size = lineupSize(game?.name);
+  const [minutes, duration] = useState(120);
   const [period, shift] = useState(2);
   const [slot, inspect] = useState("");
   const feed = useRequest(String(team.id), () => getUpcomingScrims(team.id));
-  const availability = useRequest(role && view === "Week" ? team.id + localDate(start) : null, () =>
-    readWeek(team.id, start),
+  const availability = useRequest(
+    role && (view === "Week" || view === "Best times") ? team.id + localDate(start) : null,
+    () => getTeamAvailability(team.id, start.toISOString(), 8),
   );
   const matches = feed.data?.scrims ?? [];
   const active = matches.filter((m) => m.status !== "canceled");
@@ -127,12 +151,17 @@ function Schedule({
   const match =
     list.find((m) => m.id === focus) ?? list.find((m) => m.status !== "canceled") ?? list[0];
   const at = slot || (match?.status !== "canceled" ? match?.scheduledAt : undefined);
-  const info = availability.data?.slots.find((s) => s.startsAt === at);
+  const count = availability.data && coverageFor(members, availability.data, size);
+  const info = slot && count ? count(slot, endTime(slot, 30)) : undefined;
+  const starterIds = new Set(
+    members.filter((m) => lineupRole(m) === "starter").map((m) => m.accountId),
+  );
   const days = weekOf(start);
   const canBook = manages(role);
   const market = "/scrims/marketplace?teamId=" + team.id;
   useRealtimeEvents((event) => {
     if (event.type.startsWith("scrim:")) feed.refresh();
+    if (event.type === "availability:updated" && event.teamId === team.id) availability.refresh();
   });
   function show(d: Date, m?: CalendarScrim) {
     move(d);
@@ -159,8 +188,15 @@ function Schedule({
   }
   const toolbar = (
     <div className="tabs">
-      {["Week", "Month", "Agenda"].map((v) => (
-        <button key={v} aria-pressed={view === v} onClick={() => change(v)}>
+      {["Week", ...(role ? ["Best times"] : []), "Month", "Agenda"].map((v) => (
+        <button
+          key={v}
+          aria-pressed={view === v}
+          onClick={() => {
+            inspect("");
+            change(v);
+          }}
+        >
           {v}
         </button>
       ))}
@@ -189,7 +225,7 @@ function Schedule({
         {canBook && (
           <button
             className="primary"
-            onClick={() => book(view === "Week" && date >= today ? date : today)}
+            onClick={() => book({ date: view === "Week" && date >= today ? date : today })}
           >
             <Plus />
             New scrim
@@ -205,13 +241,31 @@ function Schedule({
                 ? start.toLocaleDateString("en-US", { month: "long", year: "numeric" })
                 : range(start, days[6])}
             </b>
-            <Pager label={view.toLowerCase()} move={page} />
+            <Pager label={view === "Month" ? "month" : "week"} move={page} />
           </div>
         )}
       </div>
       <Problem text={feed.error} retry={feed.refresh} />
       {feed.error ? null : feed.loading ? (
         <Loading />
+      ) : view === "Best times" && role ? (
+        availability.loading ? (
+          <Loading label="Checking player availability…" />
+        ) : availability.data ? (
+          <BestTimes
+            days={days}
+            details={details}
+            data={availability.data}
+            size={size}
+            matches={matches}
+            minutes={minutes}
+            duration={duration}
+            edit={() => edit(true)}
+            book={canBook ? (s) => book({ date: new Date(s), slot: s, minutes }) : undefined}
+          />
+        ) : (
+          <Problem text={availability.error} retry={availability.refresh} />
+        )
       ) : view === "Agenda" ? (
         <div className="stack">
           <span className="muted">Upcoming scrims · {zone()}</span>
@@ -262,13 +316,16 @@ function Schedule({
                     <div className="bars" aria-hidden="true">
                       {periodSlots(d, period).map((s) => {
                         const count =
-                          availability.data?.slots.find((slot) => slot.startsAt === s)
-                            ?.availableCount ?? 0;
+                          availability.data?.slots
+                            .find((slot) => slot.startsAt === s)
+                            ?.availableAccountIds.filter((id) => starterIds.has(id)).length ?? 0;
                         return (
                           <i
                             key={s}
-                            title={time(s) + " · " + count + " available"}
-                            style={{ height: Math.max(6, (count * 100) / members.length) + "%" }}
+                            title={time(s) + " · " + count + " starters available"}
+                            style={{
+                              height: Math.max(6, (Math.min(size, count) * 100) / size) + "%",
+                            }}
                           />
                         );
                       })}
@@ -293,7 +350,7 @@ function Schedule({
           <div className="between strip-caption">
             <small>
               {role
-                ? "Roster coverage · " + period * 8 + ":00 – " + (period + 1) * 8 + ":00"
+                ? "Starter coverage · " + period * 8 + ":00 – " + (period + 1) * 8 + ":00"
                 : "Upcoming scrims"}{" "}
               · {zone()}
             </small>
@@ -391,20 +448,17 @@ function Schedule({
                     {day(slot)} · {time(slot)}
                   </h2>
                   <div>
-                    <b>
-                      {info?.availableCount ?? 0} of {members.length} available
-                    </b>
-                    <p className="muted">
-                      {members
-                        .filter((m) => info?.availableAccountIds.includes(m.accountId))
-                        .map(playerName)
-                        .join(", ")}
-                    </p>
+                    {info && (
+                      <>
+                        <b>{lineupLabel(info)}</b>
+                        <LineupDetail lineup={info} />
+                      </>
+                    )}
                   </div>
                   {canBook && (
                     <button
                       className="primary"
-                      onClick={() => book(new Date(slot))}
+                      onClick={() => book({ date: new Date(slot), slot })}
                       disabled={Date.parse(slot) <= Date.now()}
                     >
                       Schedule here
@@ -422,7 +476,8 @@ function Schedule({
                   key={match.id}
                   match={match}
                   details={details}
-                  availability={availability.data}
+                  lineup={count?.(match.scheduledAt, scrimEnd(match))}
+                  clash={conflict(matches, match.scheduledAt, scrimEnd(match), match.id)}
                   refresh={feed.refresh}
                 />
               ) : null}
@@ -475,7 +530,7 @@ function Schedule({
       {editor && (
         <AvailabilityEditor
           team={team}
-          date={view === "Week" ? start : today}
+          date={view === "Week" || view === "Best times" ? start : today}
           close={() => edit(false)}
           saved={() => {
             edit(false);
@@ -487,15 +542,22 @@ function Schedule({
       {booking && (
         <ScrimForm
           team={team}
-          initial={booking}
-          initialSlot={booking.toISOString() === slot ? slot : undefined}
+          initial={booking.date}
+          initialMinutes={booking.minutes}
+          initialSlot={booking.slot}
           matches={matches}
           close={() => book(undefined)}
-          done={(d, direct) => {
+          done={(d, direct, count) => {
             book(undefined);
             feed.refresh();
             show(midnight(d));
-            notify(direct ? "Invite sent." : "Opening posted to Find scrims.");
+            notify(
+              count > 1
+                ? count + (direct ? " invites sent." : " openings posted.")
+                : direct
+                  ? "Invite sent."
+                  : "Opening posted to Find scrims.",
+            );
           }}
         />
       )}
@@ -526,6 +588,13 @@ function Roster({
 }) {
   const slots = periodSlots(date, period);
   const counts = new Map(data.slots.map((s) => [s.startsAt, s]));
+  const order = { starter: 0, sub: 1, staff: 2 };
+  const roster = [...details.members].sort((a, b) => order[lineupRole(a)] - order[lineupRole(b)]);
+  const starterCount = (s: string) =>
+    roster.filter(
+      (m) =>
+        lineupRole(m) === "starter" && counts.get(s)?.availableAccountIds.includes(m.accountId),
+    ).length;
   return (
     <div className="stack coverage">
       <div className="between">
@@ -540,16 +609,25 @@ function Roster({
           className="matrix"
           style={{
             gridTemplateColumns:
-              "minmax(90px,1.8fr) repeat(" + slots.length + ", minmax(25px,1fr))",
+              "minmax(144px,2fr) repeat(" + slots.length + ", minmax(25px,1fr))",
           }}
         >
           <span className="overline">{zone()}</span>
           {slots.map((s) => (
             <time key={s}>{new Date(s).getMinutes() < 30 ? time(s).slice(0, 2) : ""}</time>
           ))}
-          {details.members.map((m) => (
+          {roster.map((m) => (
             <div className="member-line" key={m.accountId}>
-              <span title={playerName(m)}>{playerName(m)}</span>
+              <span title={playerName(m)}>
+                {playerName(m)}
+                <small>
+                  {lineupRole(m) === "staff"
+                    ? m.role === "player" || m.role === "sub"
+                      ? "staff"
+                      : m.role
+                    : lineupRole(m)}
+                </small>
+              </span>
               {slots.map((s) => (
                 <button
                   className="cell"
@@ -571,15 +649,15 @@ function Roster({
               ))}
             </div>
           ))}
-          <small>Available</small>
+          <small>Starters</small>
           {slots.map((s) => (
             <button
               key={s}
-              aria-label={(counts.get(s)?.availableCount || "–") + " available at " + time(s)}
+              aria-label={(starterCount(s) || "–") + " starters at " + time(s)}
               aria-pressed={s === at}
               onClick={() => inspect(s)}
             >
-              {counts.get(s)?.availableCount || "–"}
+              {starterCount(s) || "–"}
             </button>
           ))}
         </div>
@@ -639,20 +717,21 @@ function Month({
 function Match({
   match: m,
   details,
-  availability,
+  lineup,
+  clash,
   refresh,
 }: {
   match: CalendarScrim;
   details: TeamDetails;
-  availability?: TeamAvailability | null;
+  lineup?: Coverage;
+  clash?: CalendarScrim;
   refresh: () => void;
 }) {
   const { user, notify } = useWorkspace();
   const { team, members } = details;
   const { run, busy, error } = useAction();
   const role = members.find((p) => p.accountId === user?.id)?.role;
-  const slot = availability?.slots.find((s) => s.startsAt === m.scheduledAt);
-  const missing = members.filter((p) => !slot?.availableAccountIds.includes(p.accountId));
+  const blocked = m.opponentBusy || clash?.status === "confirmed";
   const invite = incoming(m, team.id);
   function act(decision: "accepted" | "rejected" | "cancel") {
     const label =
@@ -692,22 +771,31 @@ function Match({
       <div>
         <h2>vs {m.opponent.name}</h2>
         <p className="muted">
-          {day(m.scheduledAt)} · {time(m.scheduledAt)} {zone(m.scheduledAt)}
+          {day(m.scheduledAt)} · {time(m.scheduledAt)}–{time(scrimEnd(m))} {zone(m.scheduledAt)}
         </p>
       </div>
-      {availability && (
+      {lineup && (
         <div className="rule">
-          <b>
-            {slot?.availableCount ?? 0} of {members.length} available
-          </b>
-          {!!missing.length && (
-            <p className="muted">Unmarked · {missing.map(playerName).join(", ")}</p>
-          )}
+          <b>{lineupLabel(lineup)}</b>
+          <p className="muted">Available for the full block</p>
+          <LineupDetail lineup={lineup} />
         </div>
+      )}
+      {role && m.status === "pending" && (clash || m.opponentBusy) && (
+        <p className="warn">
+          {m.opponentBusy
+            ? "Opponent already booked."
+            : clash &&
+              (clash.status === "confirmed" ? "Already booked" : "Pending invite") +
+                " · " +
+                clash.opponent.name +
+                " at " +
+                time(clash.scheduledAt)}
+        </p>
       )}
       {role && invite && (
         <div className="actions">
-          <button disabled={busy} className="primary" onClick={() => act("accepted")}>
+          <button disabled={busy || blocked} className="primary" onClick={() => act("accepted")}>
             Accept invite
           </button>
           <button disabled={busy} className="secondary" onClick={() => act("rejected")}>

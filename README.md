@@ -86,6 +86,16 @@ Reset the database volume:
 docker compose down -v
 ```
 
+## Scheduling in 1.1
+
+Run `docker compose run --rm backend npm run migrate` before starting the updated API. Migration 024 preserves the duration of accepted marketplace bookings and assigns two hours to older scrims without a recorded end time.
+
+- Open [Schedule → Best times](http://localhost:3001/dashboard?view=best) and choose a block length. Select a day to try other starts, request an exact opening, or schedule a new scrim.
+- Axiom counts the same people across every half hour of the block. A full lineup needs five players, or six in Deadlock. Substitutes can cover missing starters. Managers can change **Practice lineup** in the team member editor without changing access permissions. Only admins can edit elevated roles.
+- **Find scrims → Lineup available throughout** filters for playable openings over the next 14 days. Choose a date to check a later window.
+- **New scrim → Repeat** creates up to eight weekly invitations or openings at the same local start time. Each date is independent. **Invite a team** lists regular opponents by number of confirmed scrims.
+- Pending invites show warnings. Confirmed bookings block overlapping practice for either team. Back-to-back scrims are allowed. A conflict on any date prevents the entire batch from being created.
+
 ## Practice data for local testing
 
 Run this against a **local development database only** after migrations. The demo creates accounts with a shared password and works with or without the original seed.
@@ -167,6 +177,12 @@ npm run dev
 When running outside Docker, point `backend/.env` at a reachable Postgres instance and use localhost URLs for frontend/backend/websocket env values.
 
 ## Tests And Verification
+
+Run the schedule and practice tests from the project root with Node 22.18 or later.
+
+```sh
+node --test frontend/tests/schedule.test.mjs frontend/tests/practice.test.mjs
+```
 
 Run backend tests:
 
