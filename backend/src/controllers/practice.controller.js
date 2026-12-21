@@ -1,3 +1,4 @@
+import { propose, announceOffer, offerError } from "../services/offers.service.js";
 import { hasTeamManagementAccess } from "../services/permissions.service.js";
 import { publishRealtimeEvent } from "../services/realtime.service.js";
 import { bookingConflict } from "../services/practice.service.js";
@@ -98,9 +99,9 @@ async function occurrences(db, post, id, write) {
   const rows = (
     await db.query(
       post
-        ? `SELECT id, starts_at AS start,ends_at AS end,status,xmin::text AS revision FROM scrim_posts
+        ? `SELECT id, title_id AS "titleId",format,starts_at AS start,ends_at AS end,status,xmin::text AS revision FROM scrim_posts
  WHERE ${group} AND host_team_id=$3 AND starts_at>now() AT TIME ZONE 'UTC' ORDER BY id${lock}`
-        : `SELECT id,scheduled_at AS start,scheduled_at+duration AS end,status,xmin::text AS revision,id AS booking
+        : `SELECT id,(SELECT title_id FROM teams WHERE id=$3) AS "titleId",format,scheduled_at AS start,scheduled_at+duration AS end,status,xmin::text AS revision,id AS booking
  FROM scrims WHERE ${group} AND post_id IS NULL AND coalesce(requested_by_team_id,team1_id)=$3
  AND scheduled_at>now() AT TIME ZONE 'UTC' ORDER BY id${lock}`,
       params,
@@ -183,6 +184,24 @@ export async function managePractice(req, res) {
       // Move the last occurrence first when shifting a series forward.
       if (Date.parse(changes[0].next) > changes[0].start.getTime()) changes.reverse();
     }
+    if (!cancel && changes.some((r) => r.status === "confirmed")) {
+      const offer = await propose(
+        db,
+        current.owner,
+        changes.map((r) => ({
+          start: r.next,
+          durationMinutes,
+          formatId: req.body.formatId,
+          postId: post ? r.id : undefined,
+          scrimId: r.booking,
+        })),
+      );
+      await db.query("COMMIT");
+      db.release();
+      db = null;
+      await announceOffer(offer, "Schedule change proposed. Review it in My activity.");
+      return res.json({ count: changes.length, offerId: offer.id });
+    }
     for (const r of changes) {
       const start = cancel ? r.start : new Date(r.next);
       if (!cancel && +start === +r.start && r.end - start === durationMinutes * 60000) continue;
@@ -228,7 +247,7 @@ export async function managePractice(req, res) {
     });
     return res.json({ count: targets.length });
   } catch (error) {
-    if (["23P01", "40P01"].includes(error.code)) return bookingConflict(res);
+    if (error.status || ["23P01", "40P01"].includes(error.code)) return offerError(error, res);
     console.error("Manage practice failed", error);
     return res.status(500).json({ message: "Could not update practice." });
   } finally {

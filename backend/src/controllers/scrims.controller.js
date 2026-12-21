@@ -142,20 +142,9 @@ export async function listScrimsHandler(req, res) {
       `SELECT s.id, s.team1_id, s.team2_id, s.scheduled_at, s.scheduled_at + s.duration AS ends_at, s.status, s.requested_by_team_id,s.series_id,s.format,s.post_id,
           (SELECT array_agg(team_id) FROM scrim_participants WHERE scrim_id=s.id) AS participants
        FROM scrims s
-       JOIN teams t1 ON t1.id = s.team1_id
-       JOIN teams t2 ON t2.id = s.team2_id
        WHERE ($1::INT IS NULL OR EXISTS(SELECT FROM scrim_participants p WHERE p.team_id=$1 AND p.scrim_id=s.id))
          AND ($2::TEXT IS NULL OR s.status = $2)
-         AND (
-           (t1.visibility='public' AND t2.visibility='public' AND NOT EXISTS (
-             SELECT FROM scrim_guests g JOIN teams t ON t.id=g.team_id WHERE g.scrim_id=s.id AND t.visibility='private'))
-           OR EXISTS (
-             SELECT 1
-             FROM team_memberships tm
-             WHERE tm.account_id = $3
-               AND tm.team_id IN (SELECT team_id FROM scrim_participants WHERE scrim_id=s.id)
-           )
-         )
+         AND scrim_visible(s,$3)
        ORDER BY s.scheduled_at ASC`,
       [teamId, status, req.auth.accountId],
     );
@@ -198,7 +187,7 @@ export async function updateScrimHandler(req, res) {
   try {
     const db = req.app.locals.pool;
     const existingResult = await db.query(
-      "SELECT id, team1_id, team2_id,post_id,series_id FROM scrims WHERE id = $1",
+      "SELECT id, team1_id, team2_id,post_id,series_id,status,requested_by_team_id FROM scrims WHERE id = $1",
       [scrimId],
     );
 
@@ -207,7 +196,7 @@ export async function updateScrimHandler(req, res) {
     }
 
     const existingScrim = existingResult.rows[0];
-    if (existingScrim.post_id || existingScrim.series_id)
+    if (existingScrim.status === "confirmed" || existingScrim.post_id || existingScrim.series_id)
       return res
         .status(409)
         .json({ message: "Use the practice editor for bookings and recurring dates." });
@@ -238,12 +227,26 @@ export async function updateScrimHandler(req, res) {
       });
     }
 
+    const requester = existingScrim.requested_by_team_id;
+    if (
+      requester &&
+      !(
+        (canManageTeam1 &&
+          requester === existingScrim.team1_id &&
+          effectiveTeam1Id === requester) ||
+        (canManageTeam2 && requester === existingScrim.team2_id && effectiveTeam2Id === requester)
+      )
+    )
+      return res
+        .status(403)
+        .json({ message: "Only the organizer can edit an invite. Send a counteroffer instead." });
+
     const result = await db.query(
       `UPDATE scrims
        SET team1_id = COALESCE($2, team1_id),
            team2_id = COALESCE($3, team2_id),
            scheduled_at = COALESCE($4, scheduled_at)
-       WHERE id = $1
+       WHERE id = $1 AND status='pending'
        RETURNING id, team1_id, team2_id, scheduled_at, scheduled_at + duration AS ends_at, status, requested_by_team_id,series_id,format,post_id`,
       [
         scrimId,
@@ -253,6 +256,7 @@ export async function updateScrimHandler(req, res) {
       ],
     );
 
+    if (!result.rowCount) return res.status(409).json({ message: "The booking changed." });
     const scrim = toScrimDto(result.rows[0]);
     await publishScrimEvent("scrim:updated", "Scrim updated.", scrim);
 
@@ -273,7 +277,7 @@ export async function confirmScrimHandler(req, res) {
   try {
     const db = req.app.locals.pool;
     const existingResult = await db.query(
-      "SELECT id, team1_id, team2_id,format,status,post_id FROM scrims WHERE id = $1",
+      "SELECT id, team1_id, team2_id,format,status,post_id,requested_by_team_id FROM scrims WHERE id = $1",
       [scrimId],
     );
 
@@ -295,9 +299,12 @@ export async function confirmScrimHandler(req, res) {
       existingScrim.team2_id,
     );
 
-    if (!canManageTeam1 && !canManageTeam2) {
+    if (
+      !(canManageTeam1 && existingScrim.requested_by_team_id !== existingScrim.team1_id) &&
+      !(canManageTeam2 && existingScrim.requested_by_team_id !== existingScrim.team2_id)
+    ) {
       return res.status(403).json({
-        message: "Only team owners/managers can confirm scrims.",
+        message: "Only invited team owners/managers can confirm scrims.",
       });
     }
 
@@ -317,6 +324,8 @@ export async function confirmScrimHandler(req, res) {
     return res.status(200).json({ scrim });
   } catch (error) {
     if (error.code === "23P01") return bookingConflict(res);
+    if (error.code === "P1201")
+      return res.status(409).json({ message: "Review the active offer in My activity first." });
     console.error("Confirm scrim failed:", error);
     return res.status(500).json({ message: "Internal server error." });
   }
@@ -455,6 +464,8 @@ export async function respondToScrimInviteHandler(req, res) {
     return res.status(200).json({ scrim });
   } catch (error) {
     if (error.code === "23P01") return bookingConflict(res);
+    if (error.code === "P1201")
+      return res.status(409).json({ message: "Review the active offer in My activity first." });
     console.error("Respond to scrim invite failed:", error);
     return res.status(500).json({ message: "Internal server error." });
   }

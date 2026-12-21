@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Plus, MessageSquare, ChevronRight } from "lucide-react";
+import { Star, Plus, MessageSquare, ChevronRight } from "lucide-react";
 import { useWorkspace } from "@/components/layout/page-shell";
 import { Loading, Problem, Empty, Title, Status, Monogram } from "@/components/ui";
 import { Apply } from "@/components/calendar/apply";
@@ -31,6 +31,12 @@ import {
   formatLabel,
   lineupLabel,
 } from "@/lib/practice";
+import { fit, compareFit, type Partner } from "@/lib/discovery";
+import { discover, getActivity } from "@/lib/api/discovery";
+import { Favorite, ProfileFacts } from "@/components/competition";
+import { Partners, inspect } from "@/components/partners";
+import { ActivityList, collectActivity, type Queue } from "@/components/activity";
+import { OfferButton } from "@/components/negotiation";
 import "./market.css";
 
 export default function Marketplace() {
@@ -47,102 +53,158 @@ function Market({ team }: { team?: Team }) {
   const { time, timeRange } = useClock();
   const { user, game, teams, notify } = useWorkspace();
   const params = useSearchParams();
-  const [tab, show] = useState(
-    params.get("view") === "host"
-      ? "My postings"
-      : params.get("view") === "sent"
-        ? "Applied"
-        : "Open scrims",
-  );
-  const [create, open] = useState(false),
-    [id, select] = useState(Number(params.get("postId")) || 0),
-    [q, search] = useState(""),
-    [only, filter] = useState(params.get("fit") === "1");
+  const view = params.get("view");
   const d = params.get("date") ?? "";
+  const [tab, show] = useState(
+    !team || d || params.has("fit") || view === "teams" || view === "browse"
+      ? "Browse"
+      : view === "host" || view === "sent" || view === "activity"
+        ? "My activity"
+        : params.has("postId")
+          ? "Browse"
+          : "Recommended",
+  );
+  const [queue, review] = useState<Queue | "My postings">(
+    view === "host" ? "My postings" : view === "sent" ? "Sent" : "Needs reply",
+  );
+  const [directory, browse] = useState(view === "teams");
+  const [favorites, save] = useState(false);
+  const [create, open] = useState<{ opponent?: Partner; slot?: string } | null>(null);
+  const [id, select] = useState(Number(params.get("postId")) || 0);
+  const [q, search] = useState("");
+  const [only, filter] = useState(params.get("fit") === "1");
   const [date, pick] = useState(
     /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d)) ? d : "",
   );
   const details = useRequest(team ? String(team.id) : null, () => getTeamDetails(team!.id));
   const manager = manages(details.data?.members.find((m) => m.accountId === user?.id)?.role);
+  const ranked = tab === "Recommended";
+  const activity = manager && tab === "My activity";
+  const mine = activity && queue === "My postings";
+  const partners = !!team && tab === "Browse" && directory;
+  const [inspectDate, checkDate] = useState("");
+  const dayFilter = mine ? inspectDate : tab === "Browse" && !partners ? date : "";
+  const from = midnight(dayFilter ? dayFilter + "T00:00" : new Date()).toISOString();
+  const discovery = useRequest(team ? "discovery:" + from : null, () => discover(team!.id, from));
+  const inbox = useRequest(manager ? "activity" : null, () => getActivity(team!.id));
   const posts = useRequest("open:" + game?.id, () => listScrimPosts({ titleId: game?.id }));
   const applications = useRequest(manager ? "sent" : null, listMyScrimApplications);
   const feed = useRequest(team ? "schedule" : null, () => getUpcomingScrims(team!.id));
-  const hours = useRequest(team ? "hours:" + date : null, () =>
-    getTeamAvailability(
-      team!.id,
-      (date && Number.isFinite(Date.parse(date))
-        ? midnight(date + "T00:00")
-        : midnight()
-      ).toISOString(),
-      14,
-    ),
+  const hours = useRequest(team ? "hours:" + from : null, () =>
+    getTeamAvailability(team!.id, from, 14),
   );
   const matches = feed.data?.scrims ?? [];
-  const mine = manager && tab === "My postings";
-  const sent = manager && tab === "Applied";
+  const items = collectActivity(team?.id ?? 0, inbox.data ?? undefined, matches);
+  const count = items.filter((i) => i.queue === "Needs reply").length;
+  const clubs = new Map(discovery.data?.teams.map((t) => [t.id, t]));
   function applied(p: ScrimPost) {
     return applications.data?.applications.find(
       (a) => a.scrimPostId === p.id && a.requestingTeamId === team?.id,
-    );
-  }
-  const coverage = new Map<number, ReturnType<typeof coverageFor>>();
-  const lineups = new Map(
-    posts.data?.posts.map((p) => {
-      const size = p.format.lineupSize;
-      if (hours.data && details.data && !coverage.has(size))
-        coverage.set(size, coverageFor(details.data.members, hours.data, size));
-      return [p.id, coverage.get(size)?.(p.startsAt, p.endsAt)];
-    }),
-  );
-  function blocked(p: ScrimPost) {
-    return (
-      p.hostBusy ||
-      conflict(matches, p.startsAt, p.endsAt, mine ? (p.scrimId ?? undefined) : undefined)
-        ?.status === "confirmed"
     );
   }
   function refresh() {
     posts.refresh();
     applications.refresh();
     feed.refresh();
+    inbox.refresh();
+    discovery.refresh();
   }
   useRealtimeEvents((e) => {
     if (e.type === "message:created" || e.type.startsWith("scrim:")) refresh();
-    if (e.teamId === team?.id && e.type === "availability:updated") hours.refresh();
-    if (e.teamId === team?.id && e.type === "lineup:updated") details.refresh();
+    if (e.type === "availability:updated" || e.type === "lineup:updated") {
+      discovery.refresh();
+      if (e.teamId === team?.id) {
+        hours.refresh();
+        details.refresh();
+      }
+    }
   });
+  const coverage = new Map<number, ReturnType<typeof coverageFor>>();
+  function lineupAt(start: string, end: string, size: number) {
+    if (hours.data && details.data && !coverage.has(size))
+      coverage.set(size, coverageFor(details.data.members, hours.data, size));
+    return coverage.get(size)?.(start, end);
+  }
   const list = (posts.data?.posts ?? [])
     .filter((p) => {
-      if (mine) return p.hostTeamId === team?.id && Date.parse(p.startsAt) > Date.now();
-      if (teams.some((t) => p.hostTeamId === t.id) || Date.parse(p.startsAt) < Date.now())
-        return false;
-      if (sent && !applied(p)) return false;
+      if (Date.parse(p.startsAt) <= Date.now()) return false;
+      if (mine) return p.hostTeamId === team?.id;
+      if (teams.some((t) => t.id === p.hostTeamId)) return false;
+      if (ranked) return !applied(p) || applied(p)?.status === "withdrawn";
+      const club = clubs.get(p.hostTeamId);
       return (
-        (!date || date === localDate(p.startsAt)) &&
-        (!only || (lineups.get(p.id)?.ready && !blocked(p))) &&
-        [p.hostTeamName, p.notes, p.titleName, formatLabel(p.format)]
+        (!dayFilter || dayFilter === localDate(p.startsAt)) &&
+        (!favorites || club?.favorite) &&
+        [
+          p.hostTeamName,
+          p.notes,
+          p.titleName,
+          formatLabel(p.format),
+          club?.level,
+          club?.servers,
+          club?.region,
+          club?.league,
+        ]
           .join(" ")
           .toLowerCase()
           .includes(q.trim().toLowerCase())
       );
     })
-    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  const selected = list.find((p) => p.id === id) ?? list[0];
-  const clash =
-    selected &&
-    conflict(
-      matches,
-      selected.startsAt,
-      selected.endsAt,
-      mine ? (selected.scrimId ?? undefined) : undefined,
+    .map((p) => {
+      const size = p.format.lineupSize;
+      const lineup = lineupAt(p.startsAt, p.endsAt, size);
+      const clash = conflict(
+        matches,
+        p.startsAt,
+        p.endsAt,
+        mine ? (p.scrimId ?? undefined) : undefined,
+      );
+      const blocked = p.hostBusy || clash?.status === "confirmed";
+      const club = clubs.get(p.hostTeamId);
+      const match =
+        discovery.data &&
+        fit(
+          discovery.data.mine,
+          club,
+          p,
+          !!lineup?.ready && !blocked,
+          lineup ? Math.max(0, size - lineup.starters.length - lineup.subs.length) : undefined,
+          clash?.status === "pending",
+        );
+      return { p, lineup, clash, blocked, club, match };
+    })
+    .filter(
+      (row) =>
+        mine ||
+        (ranked
+          ? !row.blocked && row.match?.compatible
+          : !only || (row.lineup?.ready && !row.blocked)),
+    )
+    .sort(
+      (a, b) =>
+        (ranked ? compareFit(a.match, b.match) : 0) || a.p.startsAt.localeCompare(b.p.startsAt),
     );
-  const lineup = selected && lineups.get(selected.id);
+  const current = list.find((row) => row.p.id === id) ?? list[0];
+  const { p: selected, lineup, clash, club, match } = current ?? {};
   const loading =
-    posts.loading ||
     details.loading ||
-    applications.loading ||
+    inbox.loading ||
     feed.loading ||
-    (only && hours.loading);
+    ((!activity || mine) &&
+      (posts.loading || applications.loading || discovery.loading || hours.loading));
+  const problem =
+    details.error ||
+    feed.error ||
+    inbox.error ||
+    (!activity || mine
+      ? posts.error || applications.error || hours.error || discovery.error
+      : undefined);
+  const tabs = [...(team ? ["Recommended"] : []), "Browse", ...(manager ? ["My activity"] : [])];
+  function switchTab(next: string) {
+    show(next);
+    select(0);
+    if (next === "My activity") review("Needs reply");
+  }
   return (
     <>
       <Title
@@ -150,59 +212,113 @@ function Market({ team }: { team?: Team }) {
         hint={(team ? team.name + " / " : "") + (game?.name ?? "All games")}
       >
         {manager && (
-          <button className="primary" onClick={() => open(true)}>
-            <Plus />
-            Post opening
+          <button className="primary" onClick={() => open({})}>
+            <Plus /> Post opening
           </button>
         )}
       </Title>
-      <div className="stack">
+      <div className="stack market-page">
         <div className="tabs">
-          {(manager ? ["Open scrims", "Applied", "My postings"] : ["Open scrims"]).map((t) => (
+          {tabs.map((t) => (
             <button
               key={t}
-              aria-pressed={manager ? tab === t : t === "Open scrims"}
-              onClick={() => {
-                show(t);
-                select(0);
-              }}
+              aria-pressed={tab === t || (t === "Browse" && !tabs.includes(tab))}
+              onClick={() => switchTab(t)}
             >
               {t}
+              {t === "My activity" && count > 0 && <span className="mono accent">{count}</span>}
             </button>
           ))}
         </div>
-        {!mine && (
+        {activity ? (
+          <div className="view-switch">
+            {(["Needs reply", "Sent", "My postings", "History"] as const).map((t) => (
+              <button
+                key={t}
+                aria-pressed={queue === t}
+                onClick={() => {
+                  review(t);
+                  select(0);
+                }}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        ) : ranked ? (
+          <div className="between">
+            <small>
+              Ranked by lineup coverage, competitive level, location and practice history.
+            </small>
+            {team && manager && (
+              <Link className="link" href={"/teams/" + team.id}>
+                Competitive profile →
+              </Link>
+            )}
+          </div>
+        ) : (
           <div className="filters">
+            {team && (
+              <div className="view-switch">
+                {["Openings", "Teams"].map((t, i) => (
+                  <button
+                    key={t}
+                    aria-pressed={!!i === directory}
+                    onClick={() => {
+                      browse(!!i);
+                      search("");
+                    }}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            )}
             <input
               type="search"
-              placeholder="Search team, format or notes"
+              placeholder={
+                partners ? "Team, region, level or server" : "Team, format, server or notes"
+              }
+              aria-label="Search"
               value={q}
               onChange={(e) => search(e.target.value)}
-              aria-label="Search team, format or notes"
             />
-            <input
-              type="date"
-              aria-label="Filter by date"
-              value={date}
-              onChange={(e) => pick(e.target.value)}
-            />
-            {team && (
+            {!partners && (
+              <input
+                type="date"
+                aria-label="Filter by date"
+                value={date}
+                onChange={(e) => pick(e.target.value)}
+              />
+            )}
+            {team && !partners && (
               <label className="check">
                 <input
                   type="checkbox"
                   checked={only}
                   onChange={(e) => filter(e.target.checked)}
                 />
-                Lineup available throughout
+                Full lineup
               </label>
             )}
-            {(q || date || only) && (
+            {team && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={favorites}
+                  onChange={(e) => save(e.target.checked)}
+                />
+                Favorites
+              </label>
+            )}
+            {(q || dayFilter || (only && !partners) || favorites) && (
               <button
                 className="link"
                 onClick={() => {
                   pick("");
                   search("");
                   filter(false);
+                  save(false);
                 }}
               >
                 Clear
@@ -211,14 +327,14 @@ function Market({ team }: { team?: Team }) {
           </div>
         )}
         <Problem
-          text={posts.error || applications.error || details.error || hours.error || feed.error}
+          text={problem}
           retry={() => {
             refresh();
             details.refresh();
             hours.refresh();
           }}
         />
-        {only && !date && (
+        {tab === "Browse" && !partners && only && !date && (
           <small>
             Next 14 days · Includes substitutes and excludes booked times. Pick a date to look
             further ahead.
@@ -229,15 +345,46 @@ function Market({ team }: { team?: Team }) {
             Join a team to request scrims.
           </Empty>
         )}
-        {posts.error ? null : loading ? (
+        {loading ? (
           <Loading />
+        ) : problem ? null : activity && team && queue !== "My postings" ? (
+          <ActivityList
+            lineupAt={lineupAt}
+            team={team}
+            items={items}
+            queue={queue}
+            refresh={refresh}
+          />
+        ) : partners && team ? (
+          <Partners
+            team={team}
+            manager={manager}
+            teams={discovery.data?.teams ?? []}
+            refresh={discovery.refresh}
+            invite={(opponent, slot) => open({ opponent, slot })}
+            query={q}
+            favorites={favorites}
+          />
         ) : !selected ? (
           <Empty>
-            {mine
-              ? "No open postings for this team."
-              : sent
-                ? "No applications on matching open scrims."
-                : "No openings match these filters."}
+            {mine ? (
+              "No open postings for this team."
+            ) : ranked ? (
+              <>
+                No unbooked openings in your supported formats.{" "}
+                <button
+                  className="link"
+                  onClick={() => {
+                    browse(true);
+                    switchTab("Browse");
+                  }}
+                >
+                  Find a team to invite
+                </button>
+              </>
+            ) : (
+              "No openings match these filters."
+            )}
           </Empty>
         ) : (
           <div className="columns market">
@@ -246,19 +393,16 @@ function Market({ team }: { team?: Team }) {
                 <span>Local start</span>
                 <span>{mine ? "Posting" : "Opponent"}</span>
                 <span>Lineup</span>
-                <span>Notes</span>
+                <span>{ranked ? "Match details" : "Notes"}</span>
               </div>
-              {list.map((p) => (
+              {list.map(({ p, club, match, lineup, blocked, clash }) => (
                 <button
                   key={p.id}
                   className="listing"
                   aria-pressed={p === selected}
                   onClick={() => {
                     select(p.id);
-                    if (window.innerWidth <= 900)
-                      requestAnimationFrame(() =>
-                        document.getElementById("request")?.scrollIntoView({ block: "start" }),
-                      );
+                    inspect();
                   }}
                 >
                   <span>
@@ -269,6 +413,7 @@ function Market({ team }: { team?: Team }) {
                   </span>
                   <span>
                     <b>{p.hostTeamName}</b>
+                    {club?.favorite && <Star className="accent" fill="currentColor" />}
                     <small>
                       {applied(p)?.status ?? p.format.name} ·{" "}
                       {p.format.teamCount > 2
@@ -277,15 +422,28 @@ function Market({ team }: { team?: Team }) {
                     </small>
                   </span>
                   <span className="mono">
-                    {blocked(p) ? (
+                    {blocked ? (
                       <small className="blocked">Booked</small>
-                    ) : lineups.get(p.id) ? (
-                      <LineupCount lineup={lineups.get(p.id)!} />
+                    ) : lineup ? (
+                      <LineupCount lineup={lineup} />
                     ) : (
                       "–"
                     )}
                   </span>
-                  <span className="notes">{p.notes || "—"}</span>
+                  {ranked ? (
+                    <span className="match-summary">
+                      {[club?.level, club?.region].filter(Boolean).join(" · ") || p.titleName}
+                      <small className={clash ? "warn" : match?.both ? "accent" : ""}>
+                        {clash
+                          ? "Pending invite"
+                          : match?.both
+                            ? "Both lineups available"
+                            : club?.servers?.join(", ") || p.notes || "Matching format"}
+                      </small>
+                    </span>
+                  ) : (
+                    <span className="notes">{p.notes || "—"}</span>
+                  )}
                   <ChevronRight />
                 </button>
               ))}
@@ -293,18 +451,38 @@ function Market({ team }: { team?: Team }) {
             <aside id="request" className="panel stack" key={selected.id}>
               <div className="inline">
                 <Monogram name={selected.hostTeamName} />
-                <h2 className="grow">{selected.hostTeamName}</h2>
+                <h2 className="grow">
+                  {club ? (
+                    <Link href={"/teams/" + club.id}>{selected.hostTeamName}</Link>
+                  ) : (
+                    selected.hostTeamName
+                  )}
+                </h2>
+                {manager && team && club && (
+                  <Favorite team={team} other={club} refresh={discovery.refresh} />
+                )}
               </div>
               <div>
-                <b>{day(selected.startsAt)}</b>
+                <b>
+                  {day(selected.startsAt)} · {timeRange(selected.startsAt, selected.endsAt, true)}
+                </b>
                 <p className="muted">
-                  {timeRange(selected.startsAt, selected.endsAt, true)} · {selected.titleName}
+                  {formatLabel(selected.format)}
+                  {selected.format.teamCount > 2 ? " · " + selected.teamCount + " joined" : ""}
                 </p>
               </div>
-              <small>
-                {formatLabel(selected.format)}
-                {selected.format.teamCount > 2 ? " · " + selected.teamCount + " joined" : ""}
-              </small>
+              {ranked && match && (
+                <div className="rationale">
+                  <h3>Why this match</h3>
+                  <p>{match.reasons.join(" · ")}</p>
+                </div>
+              )}
+              {club && (
+                <details className="opponent-facts">
+                  <summary>Competitive profile</summary>
+                  <ProfileFacts club={club} />
+                </details>
+              )}
               {mine && (
                 <ManagePractice
                   id={selected.id}
@@ -333,13 +511,23 @@ function Market({ team }: { team?: Team }) {
               ) : (
                 team &&
                 !hours.loading &&
-                (date === localDate(selected.startsAt) ? (
+                (dayFilter === localDate(selected.startsAt) ? (
                   <small>Full block outside the availability window.</small>
                 ) : (
                   <button
                     className="link"
                     onClick={() => {
-                      pick(localDate(selected.startsAt));
+                      if (mine) checkDate(localDate(selected.startsAt));
+                      else {
+                        if (ranked) {
+                          show("Browse");
+                          browse(false);
+                          search("");
+                          save(false);
+                          filter(false);
+                        }
+                        pick(localDate(selected.startsAt));
+                      }
                       select(selected.id);
                     }}
                   >
@@ -359,7 +547,24 @@ function Market({ team }: { team?: Team }) {
               {manager && team ? (
                 mine ? (
                   <Applicants
-                    blocked={!!blocked(selected) || !!feed.error}
+                    pending={
+                      inbox.data?.offers
+                        .filter((o) => o.status === "pending")
+                        .flatMap((o) => o.changes.map((c) => c.applicationId)) ?? []
+                    }
+                    review={(id) =>
+                      review(
+                        inbox.data?.offers.some(
+                          (o) =>
+                            o.status === "pending" &&
+                            o.approvals.includes(team.id) &&
+                            o.changes.some((c) => c.applicationId === id),
+                        )
+                          ? "Sent"
+                          : "Needs reply",
+                      )
+                    }
+                    blocked={!!current.blocked || !!feed.error}
                     post={selected}
                     refresh={refresh}
                     team={team}
@@ -367,7 +572,7 @@ function Market({ team }: { team?: Team }) {
                 ) : (
                   <Apply
                     post={selected}
-                    blocked={!!blocked(selected) || !!feed.error}
+                    blocked={!!current.blocked || !!feed.error}
                     team={team}
                     current={applied(selected)}
                     refresh={refresh}
@@ -392,13 +597,23 @@ function Market({ team }: { team?: Team }) {
       {create && team && (
         <ScrimForm
           team={team}
-          initial={date ? midnight(date + "T00:00") : midnight()}
+          initial={
+            create.slot
+              ? new Date(create.slot)
+              : dayFilter
+                ? midnight(dayFilter + "T00:00")
+                : midnight()
+          }
+          initialSlot={create.slot}
+          opponent={create.opponent}
           matches={matches}
-          close={() => open(false)}
+          close={() => open(null)}
           done={(d, direct, count) => {
-            open(false);
+            open(null);
             refresh();
-            if (!direct) show("My postings");
+            show("My activity");
+            review(direct ? "Sent" : "My postings");
+            select(0);
             notify(
               count > 1
                 ? count + (direct ? " invites sent." : " openings posted.")
@@ -423,12 +638,16 @@ function LineupCount({ lineup }: { lineup: Coverage }) {
   );
 }
 function Applicants({
+  pending,
+  review,
   post,
   team,
   refresh,
   blocked,
 }: {
   blocked: boolean;
+  pending: (number | undefined)[];
+  review: (id: number) => void;
   post: ScrimPost;
   team: Team;
   refresh: () => void;
@@ -458,39 +677,56 @@ function Applicants({
             {a.status === "pending" && a.requestingBusy && (
               <small className="blocked">Opponent already booked</small>
             )}
-            {a.status === "pending" && (
-              <div className="actions">
-                {(["accepted", "rejected"] as const).map((d) => (
-                  <button
-                    key={d}
-                    disabled={busy || (d === "accepted" && (blocked || a.requestingBusy))}
-                    className={d === "accepted" ? "primary" : "secondary"}
-                    onClick={() => {
-                      if (
-                        confirm(
-                          d === "accepted"
-                            ? post.teamCount + 1 < post.format.teamCount
-                              ? "Add this team and keep the lobby open?"
-                              : "Confirm this scrim and decline other applicants?"
-                            : "Decline this application?",
+            {a.status === "pending" && pending.includes(a.id) ? (
+              <button className="link" onClick={() => review(a.id)}>
+                Review in My activity
+              </button>
+            ) : (
+              a.status === "pending" && (
+                <div className="actions">
+                  {(["accepted", "rejected"] as const).map((d) => (
+                    <button
+                      key={d}
+                      disabled={busy || (d === "accepted" && (blocked || a.requestingBusy))}
+                      className={d === "accepted" ? "primary" : "secondary"}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            d === "accepted"
+                              ? post.teamCount + 1 < post.format.teamCount
+                                ? "Add this team and keep the lobby open?"
+                                : "Confirm this scrim and decline other applicants?"
+                              : "Decline this application?",
+                          )
                         )
-                      )
-                        void run(
-                          () => decideScrimApplication(a.id, d),
-                          () => {
-                            notify(
-                              d === "accepted" ? "Scrim confirmed." : "Application declined.",
-                            );
-                            refresh();
-                            list.refresh();
-                          },
-                        );
+                          void run(
+                            () => decideScrimApplication(a.id, d),
+                            () => {
+                              notify(
+                                d === "accepted" ? "Scrim confirmed." : "Application declined.",
+                              );
+                              refresh();
+                              list.refresh();
+                            },
+                          );
+                      }}
+                    >
+                      {d === "accepted" ? "Accept" : "Decline"}
+                    </button>
+                  ))}
+                  <OfferButton
+                    team={team}
+                    opponent={a.requestingTeamName}
+                    id={a.id}
+                    kind="applications"
+                    terms={{ start: post.startsAt, end: post.endsAt, format: post.format }}
+                    refresh={() => {
+                      refresh();
+                      list.refresh();
                     }}
-                  >
-                    {d === "accepted" ? "Accept" : "Decline"}
-                  </button>
-                ))}
-              </div>
+                  />
+                </div>
+              )
             )}
             <Link
               className="link"

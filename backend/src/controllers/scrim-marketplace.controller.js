@@ -594,6 +594,8 @@ export async function decideScrimApplicationHandler(req, res) {
     return res.status(200).json({ application: toScrimApplicationDto(decorated.rows[0]) });
   } catch (error) {
     if (error.code === "23P01") return bookingConflict(res);
+    if (error.code === "P1201")
+      return res.status(409).json({ message: "Review the active offer in My activity first." });
     console.error("Decide scrim application failed:", error);
     return res.status(500).json({ message: "Internal server error." });
   } finally {

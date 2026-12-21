@@ -238,6 +238,8 @@ export function updateTeamAvailability(
 }
 
 export type Occurrence = {
+  titleId: number;
+  format: import("@/types/domain").PracticeFormat;
   id: number;
   revision: string;
   start: string;
@@ -264,10 +266,11 @@ export function changePractice(
     scope: "one" | "series";
     action: "edit" | "cancel";
     durationMinutes: number;
+    formatId?: number;
     dates: Pick<Occurrence, "id" | "revision" | "start">[];
   },
 ) {
-  return apiFetch<{ count: number }>("/practice/" + key, {
+  return apiFetch<{ count: number; offerId?: number }>("/practice/" + key, {
     method: "PATCH",
     auth: true,
     redirectOnUnauthorized: true,

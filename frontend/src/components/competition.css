@@ -1,0 +1,61 @@
+.competition {
+  border-block: 1px solid var(--line);
+  padding: 20px 0;
+  margin-bottom: 26px;
+  display: grid;
+  gap: 16px;
+}
+.profile-facts {
+  display: grid;
+  margin: 0;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.profile-facts div {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  align-items: baseline;
+  gap: 6px;
+}
+.profile-facts dt {
+  font: 500 11px var(--mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.profile-facts dd {
+  margin: 0;
+  font-size: 14px;
+}
+.competition .profile-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px 28px;
+}
+.competition .profile-facts div {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-content: start;
+}
+.competition .link {
+  justify-self: start;
+}
+.favorite[aria-pressed="true"] {
+  color: var(--accent);
+}
+.favorite svg {
+  width: 17px;
+  height: 17px;
+}
+
+@media (max-width: 550px) {
+  .competition .profile-facts {
+    gap: 10px;
+  }
+  .competition .profile-facts div {
+    grid-template-columns: 92px 1fr;
+  }
+  .competition .between {
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+}

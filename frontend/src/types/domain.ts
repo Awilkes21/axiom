@@ -63,6 +63,7 @@ export type CalendarScrim = {
   scheduledAt: string;
   endsAt: string;
   opponentBusy?: boolean;
+  offer?: "sent" | "incoming" | null;
   opponent: {
     id: number;
     name: string;

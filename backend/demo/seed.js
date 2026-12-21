@@ -350,6 +350,66 @@ async function seed(db) {
     );
     const days = await calendar(db, state);
     const world = state?.clubs ?? (await createWorld(db));
+    // Add example competition data only to teams created by this demo. A
+    // second run leaves manager edits and their saved partners untouched.
+    for (const clubs of world) {
+      let newProfile = false;
+      const levels = [
+        "Advanced",
+        "Advanced",
+        "Elite",
+        "Intermediate",
+        "Advanced",
+        "Professional",
+        "Elite",
+      ];
+      for (const [i, club] of clubs.entries()) {
+        const inserted = await db.query(
+          `INSERT INTO team_profiles(team_id,level,region,servers,languages,league,objectives,preferences,share_windows,share_history)
+        SELECT t.id,$2,$3,$4,$5,$6,$7,$8,true,true FROM teams t WHERE t.id=$1 ON CONFLICT DO NOTHING`,
+          [
+            club.id,
+            levels[i],
+            i === 5 ? "Europe" : "North America",
+            i === 5
+              ? ["Frankfurt", "London"]
+              : i % 3 === 2
+                ? ["Oregon", "California"]
+                : i % 2
+                  ? ["Virginia", "Illinois"]
+                  : ["Illinois", "Texas"],
+            i % 3 === 0 ? ["English", "Spanish"] : ["English"],
+            [
+              "Challenger League",
+              "North Cup",
+              "Pro Division",
+              "Academy",
+              "Challenger League",
+              "Masters",
+              "Regional Series",
+            ][i],
+            [
+              "Mid-round calls and resets",
+              "Opening plays and tempo",
+              "Late-game decision making",
+              "New lineup practice",
+              "Tournament preparation",
+              "Pressure testing",
+              "Communication drills",
+            ][i],
+            i % 2
+              ? "Two blocks with a short break."
+              : "Competitive settings. Confirm server before start.",
+          ],
+        );
+        if (i === 0 && inserted.rowCount) newProfile = true;
+      }
+      if (newProfile && clubs[1])
+        await db.query(
+          "INSERT INTO practice_partners SELECT a.id,b.id FROM teams a JOIN teams b USING(title_id) WHERE a.id=$1 AND b.id=$2 AND b.visibility='public' ON CONFLICT DO NOTHING",
+          [clubs[0].id, clubs[1].id],
+        );
+    }
     if (days.length) {
       for (const [g, clubs] of world.entries()) {
         await availability(db, clubs, days, g);

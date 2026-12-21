@@ -253,7 +253,7 @@ function Thread({
                     "/scrims/marketplace?teamId=" +
                     team.id +
                     "&view=" +
-                    (team.id === m.senderTeamId ? "sent" : "host")
+                    (team.id === m.senderTeamId ? "sent" : "activity")
                   }
                 >
                   View requests

@@ -86,22 +86,26 @@ Reset the database volume:
 docker compose down -v
 ```
 
-## Scheduling in 1.1
+## Scheduling in 1.2
 
-Run `docker compose run --rm backend npm run migrate` before starting the updated API. Migrations 024–027 retain existing bookings and availability. Older invitations and openings stay independent because their original series membership was never recorded.
+Run `docker compose run --rm backend npm run migrate` before starting the updated API. Migrations 024–029 retain existing bookings and availability. The last two add competitive profiles, team favorites and negotiated changes. Older invitations and openings stay independent because their original series membership was never recorded.
 
 - **Team settings** lets managers choose a game format and optionally override the number of players needed per team. Clear the size to follow the format again. Changes apply to future bookings. Each invitation and opening keeps its original format.
 - **Practice lineup** assigns players, substitutes and staff independently of permissions. The creator of a one-player team starts in the lineup.
 - **Profile → Local time** lets you switch between the default 12-hour clock and 24-hour time. This preference is saved per account in the current browser. Dates and times follow the device’s time zone, including when traveling. The home time zone on your profile is for reference.
 - **My availability → Weekly hours** saves a recurring schedule in your browser’s time zone. Copy a week, then mark half hours available or unavailable. **This week** saves exceptions. **Clear** leaves a time unanswered. **Use weekly hours** removes that week’s exceptions.
 - [Schedule → Best times](http://localhost:3001/dashboard?view=best) ranks blocks with the same players available throughout and finds matching openings. A single unavailable half hour rules out a player for the block. A partial reply counts as incomplete. Substitutes can cover missing starters.
-- **Find scrims → Lineup available throughout** checks the next 14 days against each opening’s lineup size. Choose a date for a later window.
-- **New scrim → Repeat** creates up to eight weekly invitations or openings at the same local start time. Organizers can use **Manage series** on the schedule or in **My postings** to reschedule or cancel one date or all upcoming dates. A conflict with a confirmed booking rolls back the whole change. Confirmed teams stay booked after a move. Pending applications to a changed opening are withdrawn.
+- **Team → Competitive profile** lets managers set level, league, region, servers, languages, additional formats and practice goals. Availability sharing and public history start off. A public profile can show the last eight completed scrims shared by every participant. Members keep access to their own team's schedule.
+- **Find scrims → Recommended** ranks unbooked openings in supported formats. Full-block availability carries the most weight. A shared server, a nearby level in the same title, region, language, favorites and previous practice together also help. Overlapping invitations reduce the score. Open an item to see its reasons.
+- **Browse → Teams** lists public opponents in the same game. A manager can star partners for the team. Choose a shared block to prefill a direct invitation, or post a lobby for a multi-team format. The next 14 days of overlap use your team's format, exclude confirmed bookings and keep each player's answers private.
+- **My activity** groups direct invitations, applications and offers by who needs to reply. Managers can propose a new start, duration or format. A counteroffer replaces the previous version and resets approvals. Offers expire at the earlier of the original or proposed start. Declining or withdrawing leaves the original terms in place.
+- **Find scrims → Browse → Full lineup** checks the next 14 days against each opening’s lineup size. Choose a date for a later window.
+- **New scrim → Repeat** creates up to eight weekly invitations or openings at the same local start time. Organizers can use **Manage series** on the schedule or in **My activity → My postings** to reschedule or cancel one date or all upcoming dates. A conflict with a confirmed booking rolls back the whole change. For changes to confirmed practice, the original booking holds until all participating teams approve the same terms. The final approval rechecks conflicts and moves the dates together. Pending applications to a changed opening are withdrawn.
 - Use direct invitations for two teams. For larger lobbies, post an opening. Each accepted team gets the booking on its calendar. The listing closes when full and reopens if a visiting team leaves.
 
 ### Adding a title
 
-Use a UTF-8 PostgreSQL database. The catalog supplies title names, optional playing positions, and any number of named formats. For example, the following SQL adds a game with two modes. No application build is needed. Refresh the browser after changing the catalog.
+Use a UTF-8 PostgreSQL database. The catalog supplies title names, optional playing positions, and any number of named formats. Set `titles.competitive_levels` to a text array ordered from lowest to highest for a custom ladder. Only levels within the same title are compared. For example, the following SQL adds a game with two modes. No application build is needed. Refresh the browser after changing the catalog.
 
 ```sql
 BEGIN;
@@ -119,7 +123,7 @@ COMMIT;
 
 The database generates a stable URL slug and supports titles without Latin letters. The first format by ID is used when no default is marked. Titles without a format use the number of roster starters (minimum one), two teams, and 120 minutes. Use positive lineup sizes, at least two teams and durations from 1 to 1440 minutes. The calendar uses half-hour starts. A partial final half hour still needs player coverage.
 
-Run `npm --prefix backend run test:practice` with `TEST_DATABASE_URL` set to a migrated, disposable UTF-8 database. The test rolls back its fixtures. It covers the catalog, daylight saving time, response overrides, permissions, lobby membership, stale edits and rollback of conflicting series changes.
+Run `npm --prefix backend run test:practice` with `TEST_DATABASE_URL` set to a migrated, disposable UTF-8 database. The test rolls back its fixtures. It covers the catalog, daylight saving time, response overrides, permissions, lobby membership, stale edits, conflicting series changes, profile privacy, matching, counteroffers and multi-team approvals. Run `node --test frontend/tests/*.test.mjs` for scheduling and ranking tests.
 
 ## Practice data for local testing
 
@@ -143,7 +147,7 @@ Outside Docker, set `DB_URL` in your shell to point to local Postgres and run `n
 | `skye@axiom.test` | Check the substitute’s view of Daybreak. |
 | `scout@axiom.test` | Start without a team, then accept a player invitation from Daybreak. |
 
-To try both sides of a booking, open Avery and Blair in separate browser profiles. In Avery’s **Find scrims → Applied**, find the pending request to Lantern. As Blair, open **Find scrims → My postings** and accept Daybreak’s request for the matching time. Check both schedules for the confirmed scrim.
+To try both sides of a booking, open Avery and Blair in separate browser profiles. As Avery, open **Find scrims → My activity → Sent** and find a pending request to Lantern. As Blair, open **My activity → Needs reply** and counter Daybreak’s request with a shorter duration. Review the revised terms as Avery, approve them and check both schedules.
 
 The seed adds 42 teams across six games and four weeks of practice starting today in US Eastern time. Run it again to extend the schedule through the next four weeks. It tracks generated teams and dates in `axiom_demo_seed`, leaves existing days and decisions intact, and stops if any demo email is already taken on first run. Use a fresh local database to replay the original scenarios.
 

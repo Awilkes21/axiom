@@ -34,6 +34,7 @@ import {
 } from "@/lib/schedule";
 import type { CalendarScrim, TeamAvailability, TeamDetails } from "@/types/domain";
 import { AvailabilityEditor } from "./availability-calendar";
+import { OfferButton } from "@/components/negotiation";
 import { ManagePractice } from "./series-editor";
 import { BestTimes, LineupDetail } from "./best-times";
 import {
@@ -851,7 +852,7 @@ function Match({
                 time(clash.scheduledAt)}
         </p>
       )}
-      {role && invite && (
+      {role && invite && !m.offer && (
         <div className="actions">
           <button disabled={busy || blocked} className="primary" onClick={() => act("accepted")}>
             Accept invite
@@ -861,7 +862,41 @@ function Match({
           </button>
         </div>
       )}
-      {role && m.status === "pending" && !invite && (
+      {manages(role) &&
+        m.hostTeamId !== team.id &&
+        !m.offer &&
+        (invite || m.status === "confirmed") &&
+        Date.parse(m.scheduledAt) > Date.now() && (
+          <OfferButton
+            team={team}
+            opponent={matchName(m)}
+            id={m.id}
+            kind="scrims"
+            terms={{ start: m.scheduledAt, end: scrimEnd(m), format: m.format }}
+            refresh={refresh}
+            label={invite ? "Counteroffer" : "Propose change"}
+          />
+        )}
+      {role &&
+        m.offer &&
+        (manages(role) ? (
+          <Link
+            className="link"
+            href={
+              "/scrims/marketplace?teamId=" +
+              team.id +
+              "&view=" +
+              (m.offer === "sent" ? "sent" : "activity")
+            }
+          >
+            {m.offer === "sent"
+              ? "Awaiting approval · View offer →"
+              : "New terms · Review offer →"}
+          </Link>
+        ) : (
+          <small>A manager is negotiating this scrim.</small>
+        ))}
+      {role && !m.offer && m.status === "pending" && !invite && (
         <p className="muted">Waiting for {matchName(m)} to reply.</p>
       )}
       {role && (

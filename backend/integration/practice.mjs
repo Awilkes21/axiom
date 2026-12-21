@@ -205,7 +205,17 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
     assert.equal((await calendar())[0].scheduledAt, at(1));
     const directDates = (await host("get", direct)).dates;
     await host("patch", direct, modify(directDates, "cancel"));
-    await host("patch", path, modify(before));
+    const { offerId } = await host("patch", path, modify(before));
+    assert.ok(offerId);
+    assert.equal((await calendar())[0].scheduledAt, at(1));
+    await host("patch", "/offers/" + offerId, { teamId: a.id, decision: "accept" }, 403);
+    for (const t of [b, c, d]) {
+      const { status } = await guest("patch", "/offers/" + offerId, {
+        teamId: t.id,
+        decision: "accept",
+      });
+      assert.equal(status, t === d ? "accepted" : "pending");
+    }
     const status = (await guest("get", "/scrim-applications/mine")).applications.find(
       (a) => a.id === pending.application.id,
     ).status;
@@ -215,6 +225,175 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
     await host("patch", path, modify([(await list())[0]], "cancel", "one"));
     assert.equal((await calendar())[0].status, "canceled");
     assert.equal((await host("get", "/practice/posts/" + before[1].id)).dates.length, 2);
+    // New title, custom ladder, and a 15 minute format without relying on any seeded game.
+    const outsider = await account();
+    const rival = "/teams/" + b.id;
+    const profile = {
+      region: "East",
+      languages: ["English"],
+      servers: ["Riverside"],
+      level: "Flight B",
+      league: "Invitational",
+      objectives: "Timing",
+      preferences: "Short blocks",
+      formats: [relay.id],
+      shareHistory: true,
+      shareWindows: false,
+    };
+    await query(
+      "UPDATE titles SET competitive_levels=ARRAY['Flight C','Flight B','Flight A'] WHERE id=$1",
+      [title.id],
+    );
+    await host("patch", url, { visibility: "public" });
+    await guest("put", url + "/competition", profile, 403);
+    await host("put", url + "/competition", { ...profile, level: "Advanced" }, 400);
+    await host("put", url + "/competition", { ...profile, formats: [-1] }, 400);
+    await host("put", url + "/competition", profile);
+    assert.equal((await guest("get", url + "/competition")).team.level, "Flight B");
+    await guest("put", rival + "/competition", profile);
+    await guest("patch", rival, { formatId: solo.id, visibility: "private" });
+    await host("get", rival + "/competition", undefined, 404);
+    const saved = url + "/partners/" + b.id;
+    await host("put", saved, {}, 400);
+    await guest("patch", rival, { visibility: "public" });
+    await guest("put", saved, {}, 403);
+    await host("put", saved, {});
+    await guest("get", url + "/activity", undefined, 403);
+    await guest("get", url + "/discovery", undefined, 403);
+    const discover = async () =>
+      (await host("get", url + "/discovery?start=" + at(18))).teams.find((t) => t.id === b.id);
+    const window = { windowStart: at(18), windowEnd: at(20), slots: [at(19)], scope: "changes" };
+    await host("put", avail, window);
+    await guest("put", rival + "/availability", window);
+    assert.deepEqual((await discover()).windows, []);
+    assert.equal((await discover()).favorite, true);
+    await guest("put", rival + "/competition", { ...profile, shareWindows: true });
+    assert.deepEqual((await discover()).windows, []); // The manager is still staff.
+    await query("UPDATE team_memberships SET lineup_role='starter' WHERE team_id=$1", [b.id]);
+    const result = await discover();
+    assert.ok(result.windows.includes(at(19)));
+    assert.equal(result.players, undefined);
+    const duplicate = (
+      await host("post", "/scrims", { team1Id: a.id, team2Id: b.id, scheduledAt: at(19) })
+    ).scrim;
+    assert.ok(!(await discover()).windows.includes(at(19)));
+    await guest("post", "/scrims/" + duplicate.id + "/respond", { decision: "rejected" }, 200);
+    assert.ok((await discover()).windows.includes(at(19)));
+    await host("delete", saved);
+    assert.equal((await discover()).favorite, false);
+    const opening = (
+      await host("post", "/scrim-posts", {
+        hostTeamId: a.id,
+        startsAt: at(19, 17),
+        endsAt: at(19, 18),
+      })
+    ).post;
+    const { application } = await guest("post", "/scrim-posts/" + opening.id + "/applications", {
+      requestingTeamId: b.id,
+    });
+    const proposal = {
+      teamId: a.id,
+      kind: "applications",
+      id: application.id,
+      start: at(19),
+      durationMinutes: 30,
+      note: "Later?",
+    };
+    const first = await host("post", "/offers", proposal);
+    await host(
+      "patch",
+      "/scrim-applications/" + application.id + "/decision",
+      { decision: "accepted" },
+      409,
+    );
+    await guest("post", "/offers", { ...proposal, teamId: b.id }, 409);
+    const counter = await guest("post", "/offers", {
+      ...proposal,
+      teamId: b.id,
+      previousId: first.id,
+      durationMinutes: 15,
+    });
+    await host("patch", "/offers/" + first.id, { teamId: a.id, decision: "accept" }, 409);
+    const activity = await host("get", url + "/activity");
+    assert.equal(activity.offers.find((o) => o.id === first.id).status, "superseded");
+    assert.equal(activity.requests.find((r) => r.id === application.id).start, at(19, 17));
+    await host("patch", "/offers/" + counter.id, { teamId: a.id, decision: "accept" });
+    const games = async () => (await host("get", url + "/scrims")).scrims;
+    const booked = (await games()).find((g) => g.postId === opening.id);
+    assert.equal(booked.scheduledAt, at(19));
+    assert.equal(Date.parse(booked.endsAt) - Date.parse(booked.scheduledAt), 900000);
+    assert.equal((await discover()).windows.includes(at(19)), false);
+    await host("patch", "/scrims/" + booked.id, { scheduledAt: at(19, 20) }, 409);
+    const {
+      rows: [mode],
+    } = await query(
+      "INSERT INTO title_formats(title_id,name,lineup_size,team_count,duration_minutes) VALUES($1,'Tandem',2,2,35) RETURNING id",
+      [title.id],
+    );
+    const invitation = (
+      await host("post", "/scrims", { team1Id: a.id, team2Id: b.id, scheduledAt: at(21) })
+    ).scrim;
+    await guest("patch", "/scrims/" + invitation.id, { scheduledAt: at(21, 19) }, 403);
+    const directProposal = {
+      ...proposal,
+      teamId: b.id,
+      kind: "scrims",
+      id: invitation.id,
+      formatId: mode.id,
+      start: at(21, 19),
+      durationMinutes: 35,
+    };
+    await guest("post", "/offers", { ...directProposal, formatId: relay.id }, 400);
+    const offer = await guest("post", "/offers", directProposal);
+    assert.equal((await games()).find((g) => g.id === invitation.id).offer, "incoming");
+    await query("SAVEPOINT old_response");
+    await guest("post", "/scrims/" + invitation.id + "/respond", { decision: "accepted" }, 409);
+    await query("ROLLBACK TO old_response");
+    await host("patch", "/offers/" + offer.id, { teamId: a.id, decision: "accept" });
+    const accepted = (await games()).find((g) => g.id === invitation.id);
+    assert.equal(accepted.status, "confirmed");
+    assert.equal(accepted.format.lineupSize, 2);
+    assert.equal(accepted.scheduledAt, at(21, 19));
+    const change = await guest("post", "/offers", { ...directProposal, start: at(22) });
+    await host("patch", "/offers/" + change.id, { teamId: a.id, decision: "decline" });
+    const second = await guest("post", "/offers", { ...directProposal, start: at(22) });
+    // A competing confirmation can arrive after the proposal. A failed final
+    // approval must not change the old booking or consume the offer.
+    const intervening = (
+      await host("post", "/scrims", { team1Id: a.id, team2Id: c.id, scheduledAt: at(22) })
+    ).scrim;
+    await guest("post", "/scrims/" + intervening.id + "/respond", { decision: "accepted" }, 200);
+    await host("patch", "/offers/" + second.id, { teamId: a.id, decision: "accept" }, 409);
+    const stillPending = (await guest("get", rival + "/activity")).offers.find(
+      (o) => o.id === second.id,
+    );
+    assert.equal(stillPending.status, "pending");
+    assert.deepEqual(stillPending.approvals, [b.id]);
+    await guest("patch", "/offers/" + second.id, { teamId: b.id, decision: "withdraw" });
+    assert.equal((await games()).find((g) => g.id === invitation.id).scheduledAt, at(21, 19));
+    const manage = "/practice/scrims/" + invitation.id;
+    const latest = (await host("get", manage)).dates[0];
+    const proposed = await host("patch", manage, {
+      action: "edit",
+      scope: "one",
+      dates: [latest],
+      durationMinutes: 35,
+      formatId: solo.id,
+    });
+    assert.ok(proposed.offerId);
+    assert.equal((await games()).find((g) => g.id === invitation.id).format.id, mode.id);
+    await guest("patch", "/offers/" + proposed.offerId, { teamId: b.id, decision: "accept" });
+    assert.equal((await games()).find((g) => g.id === invitation.id).format.id, solo.id);
+    // Old calendar/list routes must respect everyone's past-history preference.
+    await query("UPDATE scrims SET scheduled_at='2020-01-03' WHERE id=$1", [invitation.id]);
+    const history = async () => (await outsider("get", url + "/competition")).history;
+    assert.equal((await history())[0].id, invitation.id);
+    await guest("put", rival + "/competition", { ...profile, shareHistory: false });
+    assert.deepEqual(await history(), []);
+    for (const route of [url + "/scrims?upcoming=false", "/scrims?teamId=" + a.id]) {
+      assert.ok(!(await outsider("get", route)).scrims.some((m) => m.id === invitation.id));
+      assert.ok((await host("get", route)).scrims.some((m) => m.id === invitation.id));
+    }
   } finally {
     await query("ROLLBACK");
     db.release();

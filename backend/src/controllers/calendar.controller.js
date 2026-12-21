@@ -12,6 +12,7 @@ function toCalendarScrimDto(scrimRow) {
     scheduledAt: iso,
     endsAt: scrimRow.ends_at,
     opponentBusy: scrimRow.opponent_busy,
+    offer: scrimRow.offer,
     seriesId: scrimRow.series_id,
     postId: scrimRow.post_id,
     hostTeamId: scrimRow.host_team_id,
@@ -135,13 +136,18 @@ export async function getTeamCalendarScrimsHandler(req, res) {
          (SELECT jsonb_agg(jsonb_build_object('id',t.id,'name',t.name) ORDER BY t.id)
           FROM scrim_participants p JOIN teams t ON t.id=p.team_id WHERE p.scrim_id=s.id) AS participants,
          opponent.id AS opponent_team_id,opponent.name AS opponent_team_name,
+         (SELECT CASE WHEN $1=ANY(o.approvals) THEN 'sent' ELSE 'incoming' END
+          FROM practice_offers o WHERE o.refs @> ARRAY['scrims:'||s.id] AND o.status='pending'
+          AND o.expires_at>now() AT TIME ZONE 'UTC'
+          AND EXISTS(SELECT FROM team_memberships m WHERE m.account_id=$3 AND m.team_id=$1)
+          LIMIT 1) AS offer,
          s.status='pending' AND team_is_booked(opponent.id, s.scheduled_at, s.scheduled_at+s.duration) AS opponent_busy
        FROM scrims s JOIN scrim_participants viewer ON viewer.scrim_id=s.id
        JOIN teams opponent ON opponent.id=CASE WHEN s.team1_id=$1 THEN s.team2_id ELSE s.team1_id END
-       WHERE viewer.team_id=$1
+       WHERE viewer.team_id=$1 AND scrim_visible(s,$3)
          AND ($2::boolean = false OR s.scheduled_at + s.duration > (NOW() AT TIME ZONE 'UTC'))
        ORDER BY s.scheduled_at ASC`,
-      [teamId, upcoming],
+      [teamId, upcoming, req.auth.accountId],
     );
 
     return res.status(200).json({

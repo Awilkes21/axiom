@@ -1,0 +1,133 @@
+import type { PracticeFormat, Team, ScrimPost } from "@/types/domain";
+
+export type Profile = {
+  region: string;
+  languages: string[];
+  servers: string[];
+  level: string;
+  league: string;
+  objectives: string;
+  preferences: string;
+  formats: number[];
+  shareHistory: boolean;
+  shareWindows: boolean;
+};
+export type Club = Team & Profile & { levels: string[] };
+export type Partner = Club & {
+  favorite: boolean;
+  history: number;
+  windows: string[];
+  readyPosts: number[];
+};
+export type Discovery = { mine: Club; teams: Partner[] };
+export type TeamProfile = {
+  team: Club;
+  history: { id: number; scheduledAt: string; format: PracticeFormat; opponents: string[] }[];
+};
+export type Terms = { start: string; end: string; format: PracticeFormat };
+export type RequestRow = Terms & {
+  id: number;
+  requestingTeamId: number;
+  hostTeamId: number;
+  opponent: string;
+  postId: number;
+  status: string;
+  busy: boolean;
+  message?: string;
+  notes?: string;
+};
+export type Change = Terms & {
+  scrimId?: number;
+  applicationId?: number;
+  postId?: number;
+  from: string;
+  original: PracticeFormat;
+  duration: number;
+  participants: number[];
+};
+export type Offer = {
+  id: number;
+  teams: { id: number; name: string }[];
+  approvals: number[];
+  proposer: number;
+  status: string;
+  note: string;
+  changes: Change[];
+  createdAt: string;
+};
+export type Activity = { offers: Offer[]; requests: RequestRow[] };
+export type Proposal = {
+  teamId: number;
+  kind: "scrims" | "applications";
+  id: number;
+  start: string;
+  durationMinutes: number;
+  formatId?: number | null;
+  note: string;
+  previousId?: number;
+};
+
+function shared(a: string[] = [], b: string[] = []) {
+  return (a ?? []).find((tag) => b?.some((v) => v.toLowerCase() === tag.toLowerCase()));
+}
+export function supports(team: Club, format: PracticeFormat) {
+  if (team.format.id === format.id)
+    return (
+      team.format.lineupSize === format.lineupSize && team.format.teamCount === format.teamCount
+    );
+  return format.id !== null && team.formats?.includes(format.id);
+}
+
+// A posted time is evidence of intent. Only verified full-block coverage is
+// called ready. Missing profile data contributes no compatibility points.
+export function fit(
+  mine: Club,
+  other: Partner | undefined,
+  post: ScrimPost,
+  ready: boolean,
+  short: number | undefined,
+  pending: boolean,
+) {
+  const reasons: string[] = [];
+  let score = 0;
+  const add = (n: number, label: string) => {
+    score += n;
+    reasons.push(label);
+  };
+  const compatible = supports(mine, post.format);
+  const both = ready && !!other?.readyPosts.includes(post.id);
+  if (both) add(20, "Both lineups available");
+  else if (ready) reasons.push("Your lineup available");
+  else if (short !== undefined) score += Math.max(0, 16 - 4 * short);
+  if (compatible) add(35, "Matching format");
+  if (pending) score -= 30;
+  if (other) {
+    const server = shared(mine.servers, other.servers);
+    if (server) add(14, server + " server");
+    if (mine.region && mine.region.toLowerCase() === other.region?.toLowerCase())
+      add(10, mine.region + " region");
+    const level = mine.levels.indexOf(mine.level),
+      rival = mine.levels.indexOf(other.level);
+    if (level >= 0 && rival >= 0) {
+      const delta = Math.abs(level - rival);
+      if (delta === 0) add(17, "Same level · " + mine.level);
+      else if (delta === 1) add(8, "Adjacent level · " + other.level);
+      else score -= 6;
+    }
+    const language = shared(mine.languages, other.languages);
+    if (language) add(3, "Shared language · " + language);
+    if (other.history)
+      add(
+        Math.min(10, other.history * 3),
+        other.history + " previous " + (other.history === 1 ? "scrim" : "scrims"),
+      );
+    if (other.favorite) add(12, "Saved partner");
+  }
+  return { score, reasons, both, compatible, ready };
+}
+
+// Compare coverage first so profile details cannot outweigh a full lineup.
+type Fit = ReturnType<typeof fit> | null | undefined;
+export function compareFit(a: Fit, b: Fit) {
+  return Number(!!b?.ready) - Number(!!a?.ready) || (b?.score ?? 0) - (a?.score ?? 0);
+}

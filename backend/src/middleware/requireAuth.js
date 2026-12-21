@@ -26,7 +26,7 @@ export function requireAuth(req, res, next) {
       email: decoded.email,
     };
     return next();
-  } catch (_error) {
+  } catch {
     return res.status(401).json({ message: "Invalid or expired token." });
   }
 }

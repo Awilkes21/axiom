@@ -60,6 +60,11 @@ function Editor({
 }) {
   const { time, timeRange } = useClock();
   const selected = dates.find((d) => d.id === id)!;
+  const { games } = useWorkspace();
+  const formats = (games.find((g) => g.id === selected.titleId)?.formats ?? []).filter(
+    (f) => path.startsWith("posts/") || f.teamCount === 2,
+  );
+  const [formatId, mode] = useState(0);
   const [all, repeat] = useState(false);
   const [date, setDate] = useState(localDate(selected.start));
   const [start, pick] = useState(selected.start);
@@ -80,18 +85,20 @@ function Editor({
     return { ...d, start: slot ?? "" };
   });
   const invalid = schedule.some((d) => !d.start || Date.parse(d.start) <= Date.now());
-  const changed = schedule.some(
-    (d, i) =>
-      d.start !== targets[i].start ||
-      Date.parse(d.end) - Date.parse(d.start) !== duration * 60000,
-  );
+  const confirmed = targets.some((d) => d.status === "confirmed");
+  const changed =
+    (confirmed && formatId > 0 && targets.some((d) => d.format.id !== formatId)) ||
+    schedule.some(
+      (d, i) =>
+        d.start !== targets[i].start ||
+        Date.parse(d.end) - Date.parse(d.start) !== duration * 60000,
+    );
   const count = targets.length;
   const summary = count === 1 ? "this date" : count + " upcoming dates";
-  const confirmed = targets.some((d) => d.status === "confirmed");
   function save(cancel: boolean) {
     if (
       !confirm(
-        (cancel ? "Cancel " : "Reschedule ") +
+        (cancel ? "Cancel " : confirmed ? "Propose a change to " : "Reschedule ") +
           summary +
           "?" +
           (confirmed ? " This affects all booked teams." : ""),
@@ -104,11 +111,15 @@ function Editor({
           scope: all ? "series" : "one",
           action: cancel ? "cancel" : "edit",
           durationMinutes: duration,
+          formatId: confirmed && !cancel && formatId ? formatId : undefined,
           dates: schedule.map(({ id, revision, start }) => ({ id, revision, start })),
         }),
-      ({ count }) =>
+      ({ count, offerId }) =>
         done(
-          (count === 1 ? "1 date" : count + " dates") + (cancel ? " canceled." : " rescheduled."),
+          offerId
+            ? "Change proposed. Track approvals in My activity."
+            : (count === 1 ? "1 date" : count + " dates") +
+                (cancel ? " canceled." : " rescheduled."),
         ),
     );
   }
@@ -187,6 +198,23 @@ function Editor({
             onChange={(e) => change(Number(e.target.value))}
           />
         </label>
+        {confirmed && formats.some((f) => targets.some((t) => t.format.id !== f.id)) && (
+          <label>
+            Format
+            <select value={formatId} onChange={(e) => mode(+e.target.value)}>
+              <option value={0}>
+                {all ? "Keep each date’s format" : selected.format.name + " · Current"}
+              </option>
+              {formats
+                .filter((f) => targets.some((t) => t.format.id !== f.id))
+                .map((f) => (
+                  <option key={f.id} value={f.id!}>
+                    {f.name} · {f.lineupSize} per team · {f.teamCount} teams
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
         <div className="rows">
           {schedule.map((d, i) => (
             <div className="row between" key={d.id}>
@@ -203,7 +231,7 @@ function Editor({
         </div>
         {confirmed && (
           <small>
-            Confirmed teams stay booked when you move a date. Agree on the change with them first.
+            The current booking stays in place until every team approves the new schedule.
           </small>
         )}
         {path.startsWith("posts/") && (
@@ -219,7 +247,13 @@ function Editor({
             Cancel {count === 1 ? "date" : count + " dates"}
           </button>
           <button className="primary" disabled={busy || invalid || !changed}>
-            {busy ? "Saving…" : count === 1 ? "Save changes" : "Update " + count + " dates"}
+            {busy
+              ? "Saving…"
+              : confirmed
+                ? "Propose change"
+                : count === 1
+                  ? "Save changes"
+                  : "Update " + count + " dates"}
           </button>
         </div>
       </form>

@@ -3,6 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowUpRight, UserPlus, Pencil, Settings2 } from "lucide-react";
+import { Competition } from "@/components/competition";
 import { useWorkspace } from "@/components/layout/page-shell";
 import { Visibility, FormatFields, type FormatChoice } from "@/components/teams";
 import { AvailabilityEditor } from "@/components/calendar/availability-calendar";
@@ -113,6 +114,7 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
           Schedule <ArrowUpRight />
         </Link>
       </Title>
+      <Competition team={team} manager={manager} />
       <div className="columns">
         <section className="stack">
           <div className="between">
