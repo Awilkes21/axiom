@@ -5,6 +5,10 @@ import { logger } from "./services/logger.service.js";
 
 const PORT = process.env.PORT || 4000;
 
+// The delivery worker keeps the pool active even while HTTP traffic is idle.
+// pg removes disconnected idle clients and replaces them on demand.
+pool.on("error", () => logger.warn("Idle Postgres connection closed"));
+
 app.listen(PORT, async () => {
   logger.info("Backend server started", { port: Number(PORT) });
 

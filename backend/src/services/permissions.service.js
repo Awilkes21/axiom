@@ -1,6 +1,12 @@
 export const MANAGEMENT_ROLES = ["admin", "manager"];
 export const ADMIN_ROLES = ["admin"];
 
+export function isModerator(accountId) {
+  return (process.env.MODERATOR_ACCOUNT_IDS ?? "")
+    .split(",")
+    .some((id) => id.trim() === String(accountId));
+}
+
 export async function hasTeamRoleAccess(db, accountId, teamId, roles) {
   const result = await db.query(
     `SELECT 1

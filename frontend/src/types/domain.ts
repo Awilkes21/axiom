@@ -1,4 +1,5 @@
 export type User = {
+  moderator?: boolean;
   id: number;
   email: string;
   displayName: string | null;

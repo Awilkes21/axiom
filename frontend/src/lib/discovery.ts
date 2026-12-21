@@ -1,3 +1,4 @@
+import type { Summary, Opponent } from "./feedback";
 import type { PracticeFormat, Team, ScrimPost } from "@/types/domain";
 
 export type Profile = {
@@ -12,7 +13,7 @@ export type Profile = {
   shareHistory: boolean;
   shareWindows: boolean;
 };
-export type Club = Team & Profile & { levels: string[] };
+export type Club = Team & Profile & { levels: string[]; reviews?: Summary | null };
 export type Partner = Club & {
   favorite: boolean;
   history: number;
@@ -57,6 +58,7 @@ export type Offer = {
   createdAt: string;
 };
 export type HistoryEntry = Terms & {
+  feedback?: Opponent[] | null;
   id: number;
   kind: "applications" | "offers" | "scrims";
   opponent: string | null;

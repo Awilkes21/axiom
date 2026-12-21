@@ -52,6 +52,15 @@ Team admins and managers can connect two optional incoming webhooks in **Teams �
 - The worker checks every 15 seconds. It retries transient failures, pauses invalid destinations, and skips stale bookings. Reminders have a five-minute catch-up window. Delivery can repeat if the worker loses a Discord acknowledgment. Disconnecting clears pending deliveries. Revoke the webhook in Discord if its URL is exposed.
 - For offline verification, run `npm run test:practice` in `backend` with `TEST_DATABASE_URL` pointing to a disposable migrated database. The Discord tests stub the network.
 
+## Scrim reviews and reports
+
+After applying `032_feedback.sql`, team managers and admins can open **Find scrims → My activity → History → Completed scrims**. Feedback is available after a confirmed booking's scheduled end. The booking verifies participation on the schedule. It does not prove attendance. Each eligible opponent in a multi-team lobby is listed separately. Managers who belong to both sides cannot submit or read that pair’s feedback.
+
+- **Team review** records willingness to scrim again, punctuality and communication. Managers can edit or remove a review. Notes stay within the reviewing team’s management. Profiles and discovery show only aggregate answers after three distinct opponents with distinct authors contribute. The most recent reviewed scrim per opponent counts, with one vote per author. Review summaries are independent of public scrim history.
+- **Report an issue** files a private case once per opponent per booking. The submitting team’s managers can follow status under **History → Team reports**. Reports are separate from review totals, rankings and Discord. They never trigger automatic penalties.
+- **Moderation** requires a server operator to set `MODERATOR_ACCOUNT_IDS` to a comma-separated list of trusted account IDs and restart the API. Leave it empty to grant nobody access. Reports still queue while no moderators are configured. Use **Profile → Report queue** to review cases, then resolve or dismiss with an internal decision. Moderators cannot handle reports they submitted or cases involving either of their teams. The queue retains case details and team names after team deletion.
+- `npm run seed:demo` in the backend includes past practices and example reviews for the demo Daybreak roster. Use a separate demo database.
+
 ## Run Locally With Docker
 
 Build and start everything:

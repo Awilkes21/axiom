@@ -1,3 +1,4 @@
+import { isModerator } from "../services/permissions.service.js";
 import bcrypt from "bcryptjs";
 import { toUserDto } from "../services/auth.service.js";
 
@@ -15,7 +16,9 @@ export async function getProfileHandler(req, res) {
       return res.status(404).json({ message: "User not found." });
     }
 
-    return res.status(200).json({ user: toUserDto(result.rows[0]) });
+    const user = toUserDto(result.rows[0]);
+    if (isModerator(user.id)) user.moderator = true;
+    return res.status(200).json({ user });
   } catch (error) {
     console.error("Fetch profile failed:", error);
     return res.status(500).json({ message: "Internal server error." });
@@ -41,9 +44,7 @@ export async function patchProfileHandler(req, res) {
   }
 
   if (password !== undefined && (typeof password !== "string" || password.length < 8)) {
-    return res
-      .status(400)
-      .json({ message: "Password must be at least 8 characters long." });
+    return res.status(400).json({ message: "Password must be at least 8 characters long." });
   }
 
   if (bio !== undefined && (typeof bio !== "string" || bio.length > 500)) {
@@ -58,12 +59,13 @@ export async function patchProfileHandler(req, res) {
     discordHandle !== undefined &&
     (typeof discordHandle !== "string" || discordHandle.length > 64)
   ) {
-    return res.status(400).json({ message: "Discord handle must be a string up to 64 characters." });
+    return res
+      .status(400)
+      .json({ message: "Discord handle must be a string up to 64 characters." });
   }
 
   try {
-    const passwordHash =
-      password !== undefined ? await bcrypt.hash(password, 12) : null;
+    const passwordHash = password !== undefined ? await bcrypt.hash(password, 12) : null;
     const db = req.app.locals.pool;
     const result = await db.query(
       `UPDATE accounts
@@ -104,10 +106,9 @@ export async function patchProfileHandler(req, res) {
 export async function deleteProfileHandler(req, res) {
   try {
     const db = req.app.locals.pool;
-    const result = await db.query(
-      "DELETE FROM accounts WHERE id = $1 RETURNING id",
-      [req.auth.accountId],
-    );
+    const result = await db.query("DELETE FROM accounts WHERE id = $1 RETURNING id", [
+      req.auth.accountId,
+    ]);
 
     if (result.rowCount === 0) {
       return res.status(404).json({ message: "User not found." });

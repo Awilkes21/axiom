@@ -42,11 +42,26 @@ events AS (
  WHERE o.participants @> ARRAY[$1]::int[] AND (o.status<>'pending' OR o.expires_at<=utc)
 ), page AS (
  SELECT * FROM events WHERE $2='all' OR kind=$2 OR status=$2
+ OR ($2='reports' AND kind='scrims' AND status='completed' AND EXISTS (
+   SELECT FROM scrim_reports r WHERE r.scrim_id=events.id AND r.reporter_id=$1
+   AND NOT EXISTS(SELECT FROM team_memberships m WHERE m.team_id=r.opponent_id AND m.account_id=$5)))
  ORDER BY happened DESC,kind,id DESC LIMIT $3 OFFSET $4
 )
 SELECT p.kind,p.id,p.status,p.happened,p.start,p.finish AS "end",p.format,p.note,p.changes,
  (SELECT string_agg(t.name,', ' ORDER BY t.name) FROM teams t WHERE t.id=ANY(p.opponents)) AS opponent,
- CASE WHEN cardinality(p.opponents)=1 THEN p.opponents[1] END AS "opponentId"
+ CASE WHEN cardinality(p.opponents)=1 THEN p.opponents[1] END AS "opponentId",
+ CASE WHEN p.kind='scrims' AND p.status='completed' THEN (
+ SELECT jsonb_agg(jsonb_build_object('id',t.id,'name',t.name,
+   'review',CASE WHEN v.scrim_id IS NOT NULL THEN jsonb_build_object(
+      'recommend',v.recommend,'punctual',v.punctual,'communication',v.communication,'note',v.note) END,
+   'report',CASE WHEN r.id IS NOT NULL THEN jsonb_build_object(
+      'id',r.id,'status',r.status,'reason',r.reason,'details',r.details) END
+ ) ORDER BY t.name,t.id) FROM teams t
+ LEFT JOIN scrim_reviews v ON v.scrim_id=p.id AND v.reviewer_id=$1 AND v.opponent_id=t.id
+ LEFT JOIN scrim_reports r ON r.scrim_id=p.id AND r.reporter_id=$1 AND r.opponent_id=t.id
+ WHERE t.id=ANY(p.opponents) AND NOT EXISTS(
+  SELECT FROM team_memberships m WHERE m.account_id=$5 AND m.team_id=t.id)
+ ) END AS feedback
 FROM page p ORDER BY p.happened DESC,p.kind,p.id DESC`;
 
 export async function history(req, res) {
@@ -58,12 +73,19 @@ export async function history(req, res) {
     !Number.isInteger(team) ||
     !Number.isSafeInteger(offset) ||
     offset < 0 ||
-    !["all", "scrims", "applications", "offers", "completed"].includes(filter)
+    !["all", "scrims", "applications", "offers", "completed", "reports"].includes(filter)
   )
     return res.status(400).json({ message: "Choose a valid team and history page." });
   if (!(await hasTeamManagementAccess(db, req.auth.accountId, team)))
     return res.status(403).json({ message: "Only team managers can review history." });
+  res.set("Cache-Control", "no-store");
   const size = 24;
-  const { rows } = await db.query(historySql, [team, filter, size + 1, offset]);
+  const { rows } = await db.query(historySql, [
+    team,
+    filter,
+    size + 1,
+    offset,
+    req.auth.accountId,
+  ]);
   return res.json({ entries: rows.slice(0, size), more: rows.length > size });
 }

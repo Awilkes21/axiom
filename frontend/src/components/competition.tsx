@@ -68,6 +68,25 @@ export function ProfileFacts({ club }: { club: Club }) {
   ];
   return (
     <dl className="profile-facts">
+      {club.reviews && (
+        <div>
+          <dt>Reviews</dt>
+          <dd>
+            <details className="review-summary">
+              <summary>
+                {club.reviews.recommend} of {club.reviews.total} would scrim again
+              </summary>
+              <p>
+                Ready on time · {club.reviews.punctual}/{club.reviews.total}
+              </p>
+              <p>
+                Clear communication · {club.reviews.communication}/{club.reviews.total}
+              </p>
+              <small>Latest reviews from distinct opponents.</small>
+            </details>
+          </dd>
+        </div>
+      )}
       {facts.map(
         ([label, value]) =>
           value && (
@@ -135,9 +154,14 @@ export function Competition({ team, manager }: { team: Team; manager: boolean })
         </details>
       )}
       {manager && (
-        <Link className="link" href={"/scrims/marketplace?view=teams&teamId=" + team.id}>
-          Find practice partners →
-        </Link>
+        <div className="inline">
+          <Link className="link" href={"/scrims/marketplace?view=teams&teamId=" + team.id}>
+            Find practice partners →
+          </Link>
+          <Link className="link" href={"/scrims/marketplace?view=history&teamId=" + team.id}>
+            Past scrims & feedback →
+          </Link>
+        </div>
       )}
       {open && (
         <EditProfile

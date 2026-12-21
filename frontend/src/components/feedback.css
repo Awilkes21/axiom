@@ -1,0 +1,55 @@
+.feedback {
+  overflow-wrap: anywhere;
+}
+.review-question {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+}
+.review-question:first-child {
+  padding-top: 0;
+}
+.review-question .secondary {
+  padding: 0 6px;
+  white-space: nowrap;
+  min-height: 40px;
+  width: 60px;
+}
+.review-question .secondary + button {
+  margin-left: 4px;
+}
+.review-question [aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.case-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.feedback .between {
+  gap: 8px;
+}
+@media (max-width: 430px) {
+  .review-question .secondary {
+    width: 52px;
+  }
+  .feedback .between button {
+    padding: 0 10px;
+  }
+}
+@media (max-height: 760px) {
+  .feedback.stack,
+  .feedback form.stack {
+    gap: 12px;
+  }
+  .feedback .review-question {
+    padding-block: 8px;
+  }
+  .feedback textarea {
+    min-height: 72px;
+  }
+}

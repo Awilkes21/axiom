@@ -1,3 +1,10 @@
+.review-summary summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.review-summary p {
+  margin-top: 6px;
+}
 .competition {
   border-block: 1px solid var(--line);
   padding: 20px 0;

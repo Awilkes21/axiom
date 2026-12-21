@@ -75,14 +75,20 @@ function Market({ team }: { team?: Team }) {
   const [tab, show] = useState(
     !team || d || params.has("fit") || view === "teams" || view === "browse"
       ? "Browse"
-      : view === "host" || view === "sent" || view === "activity"
+      : view === "host" || view === "sent" || view === "activity" || view === "history"
         ? "My activity"
         : params.has("postId")
           ? "Browse"
           : "Recommended",
   );
   const [queue, review] = useState<Queue | "My postings">(
-    view === "host" ? "My postings" : view === "sent" ? "Sent" : "Needs reply",
+    view === "history"
+      ? "History"
+      : view === "host"
+        ? "My postings"
+        : view === "sent"
+          ? "Sent"
+          : "Needs reply",
   );
   const [directory, browse] = useState(view === "teams");
   const preset = useBrowseFilters(
@@ -421,7 +427,12 @@ function Market({ team }: { team?: Team }) {
         {loading ? (
           <Loading />
         ) : problem ? null : activity && team && queue === "History" ? (
-          <History team={team} rematch={rematch} />
+          <History
+            completedOnly={view === "history"}
+            team={team}
+            rematch={rematch}
+            updated={discovery.refresh}
+          />
         ) : activity && team && queue !== "My postings" ? (
           <ActivityList
             now={now}

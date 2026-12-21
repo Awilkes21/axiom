@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { useWorkspace } from "@/components/layout/page-shell";
 import { useClock } from "@/components/layout/local-clock";
@@ -36,6 +37,11 @@ function Settings({ user }: { user: User }) {
   return (
     <>
       <Title title="Profile">
+        {user.moderator && (
+          <Link className="secondary" href="/moderation">
+            Report queue
+          </Link>
+        )}
         <button
           className="secondary"
           disabled={busy}
