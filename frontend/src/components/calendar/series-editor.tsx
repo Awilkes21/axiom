@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
 import { Modal, Problem, Loading } from "@/components/ui";
+import { useClock } from "@/components/layout/local-clock";
 import { useWorkspace } from "@/components/layout/page-shell";
 import { useRequest, useAction } from "@/hooks/use-request";
 import { changePractice, readPractice, type Occurrence } from "@/lib/api/endpoints";
-import { localDate, day, halfHours, plusDays, time, zone } from "@/lib/schedule";
+import { localDate, day, halfHours, plusDays, wallTime, zone } from "@/lib/schedule";
 import { endTime } from "@/lib/practice";
 
 type Props = { id: number; kind: "posts" | "scrims"; series: boolean; refresh: () => void };
@@ -57,6 +58,7 @@ function Editor({
   close: () => void;
   done: (msg: string) => void;
 }) {
+  const { time, timeRange } = useClock();
   const selected = dates.find((d) => d.id === id)!;
   const [all, repeat] = useState(false);
   const [date, setDate] = useState(localDate(selected.start));
@@ -74,7 +76,7 @@ function Editor({
         ? start
         : start === selected.start
           ? d.start
-          : halfHours(newDay).find((s) => time(s) === time(start));
+          : halfHours(newDay).find((s) => wallTime(s) === wallTime(start));
     return { ...d, start: slot ?? "" };
   });
   const invalid = schedule.some((d) => !d.start || Date.parse(d.start) <= Date.now());
@@ -153,8 +155,9 @@ function Editor({
                 const value = e.target.value;
                 setDate(value);
                 pick(
-                  halfHours(new Date(value + "T00:00")).find((s) => time(s) === time(start)) ??
-                    "",
+                  halfHours(new Date(value + "T00:00")).find(
+                    (s) => wallTime(s) === wallTime(start),
+                  ) ?? "",
                 );
               }}
             />
@@ -192,13 +195,7 @@ function Editor({
               </small>
               <b>
                 {d.start
-                  ? day(d.start) +
-                    " · " +
-                    time(d.start) +
-                    "–" +
-                    time(endTime(d.start, duration)) +
-                    " " +
-                    zone(d.start)
+                  ? day(d.start) + " · " + timeRange(d.start, endTime(d.start, duration), true)
                   : "Choose another time"}
               </b>
             </div>

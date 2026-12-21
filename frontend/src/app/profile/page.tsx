@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useWorkspace } from "@/components/layout/page-shell";
+import { useClock } from "@/components/layout/local-clock";
 import { useAction } from "@/hooks/use-request";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useBackendHealth } from "@/hooks/use-backend-health";
@@ -15,6 +16,8 @@ export default function Profile() {
 }
 function Settings({ user }: { user: User }) {
   const { refresh, notify } = useWorkspace();
+  const { format, setFormat } = useClock();
+  const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const { status, loading, errorMessage } = useBackendHealth();
   const fields = ["email", "displayName", "discordHandle", "timezone", "bio"] as const;
   const [values, set] = useState({
@@ -56,7 +59,10 @@ function Settings({ user }: { user: User }) {
             void run(
               () => updateCurrentUser({ ...patch, ...(password ? { password } : {}) }),
               ({ user: updated }) => {
-                set({ ...values, ...Object.fromEntries(fields.map((k) => [k, updated[k] ?? ""])) });
+                set({
+                  ...values,
+                  ...Object.fromEntries(fields.map((k) => [k, updated[k] ?? ""])),
+                });
                 write("");
                 retype("");
                 refresh();
@@ -68,15 +74,13 @@ function Settings({ user }: { user: User }) {
           <div className="pair">
             {fields.slice(0, 4).map((k, i) => (
               <label key={k}>
-                {["Email", "Display name", "Discord handle", "Time zone"][i]}
+                {["Email", "Display name", "Discord handle", "Home time zone (reference)"][i]}
                 <input
                   type={i === 0 ? "email" : "text"}
                   required={i === 0}
                   autoComplete={["email", "nickname", "off", "off"][i]}
                   maxLength={i > 1 ? 64 : i === 1 ? 50 : 255}
-                  placeholder={
-                    i === 3 ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined
-                  }
+                  placeholder={i === 3 ? deviceZone : undefined}
                   value={values[k]}
                   onChange={(e) => set({ ...values, [k]: e.target.value })}
                 />
@@ -126,12 +130,26 @@ function Settings({ user }: { user: User }) {
           </div>
         </form>
         <aside className="panel stack">
-          <h3>Local schedule</h3>
-          <p className="muted">
-            Match times follow your device’s time zone,{" "}
-            {Intl.DateTimeFormat().resolvedOptions().timeZone}. Your profile time zone is for
-            reference.
-          </p>
+          <div>
+            <h3>Local time</h3>
+            <p className="muted">Times follow this device’s time zone.</p>
+            <p>{deviceZone.replaceAll("_", " ")}</p>
+          </div>
+          <div>
+            <div className="tabs" role="group" aria-label="Time format">
+              {(["12h", "24h"] as const).map((f) => (
+                <button
+                  type="button"
+                  key={f}
+                  aria-pressed={format === f}
+                  onClick={() => setFormat(f)}
+                >
+                  {f === "12h" ? "12-hour · 7:00 PM" : "24-hour · 19:00"}
+                </button>
+              ))}
+            </div>
+            <small>Saved automatically on this device.</small>
+          </div>
           <div className="rule between">
             Backend status{" "}
             <span className="mono">

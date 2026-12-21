@@ -22,8 +22,9 @@ import { TeamSearch } from "@/components/team-search";
 import { Modal, Problem } from "@/components/ui";
 import { useRealtimeEvents } from "@/hooks/use-realtime-events";
 import { useAction, useRequest } from "@/hooks/use-request";
+import { useClock } from "@/components/layout/local-clock";
 import { useWorkspace } from "@/components/layout/page-shell";
-import { day, halfHours, localDate, midnight, time, zone, plusDays } from "@/lib/schedule";
+import { day, halfHours, localDate, midnight, startSlot, zone, plusDays } from "@/lib/schedule";
 import type { Team, TeamMember, CalendarScrim } from "@/types/domain";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 
@@ -46,6 +47,7 @@ export function ScrimForm({
   matches: CalendarScrim[];
   opponent?: Team;
 }) {
+  const { time, timeRange } = useClock();
   const { games, teams } = useWorkspace();
   const lobby = team.format.teamCount > 2;
   const [direct, mode] = useState(!!opponent && !lobby),
@@ -82,8 +84,11 @@ export function ScrimForm({
         (s) => Date.parse(s) > Date.now() && new Date(s).getUTCMinutes() % 30 === 0,
       )
     : [];
-  const wanted = start.length > 5 ? time(start) : start;
-  const iso = slots.find((s) => s === start) ?? slots.find((s) => time(s) >= wanted) ?? slots[0];
+  const iso = startSlot(slots, start);
+  const changesOffset =
+    slots.length > 1 &&
+    new Date(slots[0]).getTimezoneOffset() !==
+      new Date(slots[slots.length - 1]).getTimezoneOffset();
   const dates = iso ? weeklyDates(iso, weeks) : [];
   const blocks = dates.map((start) => {
     const end = endTime(start, minutes);
@@ -205,9 +210,7 @@ export function ScrimForm({
               {slots.map((s) => (
                 <option value={s} key={s}>
                   {time(s)}
-                  {new Date(s).getTimezoneOffset() !== new Date(iso ?? s).getTimezoneOffset()
-                    ? " " + zone(s)
-                    : ""}
+                  {changesOffset ? " " + zone(s) : ""}
                 </option>
               ))}
             </select>
@@ -246,7 +249,7 @@ export function ScrimForm({
             <div key={start}>
               <div className="between">
                 <b>
-                  {day(start)} · {time(start)}–{time(end)}
+                  {day(start)} · {timeRange(start, end, weeks > 1)}
                 </b>
                 {roster.data && (
                   <BlockCoverage

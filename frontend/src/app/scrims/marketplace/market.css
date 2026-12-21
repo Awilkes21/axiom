@@ -27,6 +27,9 @@
 .listing time {
   font-size: 16px;
 }
+.listing time {
+  white-space: nowrap;
+}
 .listing span,
 .listing small {
   display: block;
@@ -85,6 +88,9 @@ button.listing:hover {
     grid-template-columns: 82px 1fr 68px 16px;
     gap: 5px;
     padding: 13px 8px;
+  }
+  .listing time {
+    font-size: 15px;
   }
   .listing small {
     font-size: 12px;

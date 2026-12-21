@@ -25,6 +25,9 @@
   text-align: left;
   border-top: 1px solid var(--line);
 }
+.thread > small {
+  white-space: nowrap;
+}
 .thread .grow > * {
   display: block;
   white-space: nowrap;

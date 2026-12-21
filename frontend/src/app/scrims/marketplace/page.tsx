@@ -18,7 +18,8 @@ import {
   listMyScrimApplications,
   listScrimPostApplications,
 } from "@/lib/api/endpoints";
-import { day, localDate, manages, midnight, time, zone } from "@/lib/schedule";
+import { useClock } from "@/components/layout/local-clock";
+import { day, localDate, manages, midnight, zone } from "@/lib/schedule";
 import type { ScrimPost, Team } from "@/types/domain";
 import { ManagePractice } from "@/components/calendar/series-editor";
 import { LineupDetail } from "@/components/calendar/best-times";
@@ -43,6 +44,7 @@ export default function Marketplace() {
   );
 }
 function Market({ team }: { team?: Team }) {
+  const { time, timeRange } = useClock();
   const { user, game, teams, notify } = useWorkspace();
   const params = useSearchParams();
   const [tab, show] = useState(
@@ -241,7 +243,7 @@ function Market({ team }: { team?: Team }) {
           <div className="columns market">
             <div>
               <div className="listing overline">
-                <span>Start · {zone()}</span>
+                <span>Local start</span>
                 <span>{mine ? "Posting" : "Opponent"}</span>
                 <span>Lineup</span>
                 <span>Notes</span>
@@ -260,7 +262,9 @@ function Market({ team }: { team?: Team }) {
                   }}
                 >
                   <span>
-                    <time>{time(p.startsAt)}</time>
+                    <time dateTime={p.startsAt} title={zone(p.startsAt)}>
+                      {time(p.startsAt)}
+                    </time>
                     <small>{day(p.startsAt)}</small>
                   </span>
                   <span>
@@ -294,8 +298,7 @@ function Market({ team }: { team?: Team }) {
               <div>
                 <b>{day(selected.startsAt)}</b>
                 <p className="muted">
-                  {time(selected.startsAt)} – {time(selected.endsAt)} {zone(selected.startsAt)} ·{" "}
-                  {selected.titleName}
+                  {timeRange(selected.startsAt, selected.endsAt, true)} · {selected.titleName}
                 </p>
               </div>
               <small>

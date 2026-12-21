@@ -3,13 +3,14 @@ import { BlockLength } from "./block-length";
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronRight } from "lucide-react";
+import { useClock } from "@/components/layout/local-clock";
 import { useWorkspace } from "@/components/layout/page-shell";
 import { Apply } from "./apply";
 import { Modal, Empty, Loading, Monogram, Problem } from "@/components/ui";
 import { useRequest } from "@/hooks/use-request";
 import { useRealtimeEvents } from "@/hooks/use-realtime-events";
 import { listMyScrimApplications, listScrimPosts } from "@/lib/api/endpoints";
-import { plusDays, day, halfHours, localDate, playerName, time, zone } from "@/lib/schedule";
+import { plusDays, day, halfHours, localDate, playerName, zone, zoneSpan } from "@/lib/schedule";
 import {
   byFit,
   coverageFor,
@@ -43,6 +44,7 @@ export function BestTimes({
   book,
   edit,
 }: Props) {
+  const { time, timeRange } = useClock();
   const { teams } = useWorkspace();
   const { team, members } = details;
   const [choice, choose] = useState("");
@@ -106,7 +108,7 @@ export function BestTimes({
           <h2>Recommended practice</h2>
           <p className="muted">
             {team.format.name} · {size} per team · {team.format.teamCount} teams ·{" "}
-            {zone(days[0].toISOString())}
+            {zoneSpan(days[0], plusDays(days[0], 7))}
           </p>
         </div>
         <BlockLength
@@ -176,9 +178,7 @@ export function BestTimes({
                 >
                   <b>{day(date)}</b>
                   <span>
-                    <time>
-                      {time(pick.start)}–{time(pick.end)}
-                    </time>
+                    <time>{timeRange(pick.start, pick.end)}</time>
                     <small>{pick.pending ? "Invite pending" : fitLabel(pick.lineup)}</small>
                   </span>
                   <LineupMeter lineup={pick.lineup} />
@@ -208,9 +208,7 @@ export function BestTimes({
                 {day(selected.start, true)} · {zone(selected.start)}
               </div>
               <h2>
-                <time>
-                  {time(selected.start)}–{time(selected.end)}
-                </time>
+                <time>{timeRange(selected.start, selected.end)}</time>
               </h2>
               <p className={selected.lineup.ready ? "accent" : "muted"}>
                 {fitLabel(selected.lineup)} · {minutes} min
@@ -281,6 +279,7 @@ function Opponents({
   market: string;
   refresh?: () => void;
 }) {
+  const { timeRange } = useClock();
   const [id, inspect] = useState<number>();
   const post = w.openings.find((p) => p.id === id);
   return (
@@ -309,8 +308,7 @@ function Opponents({
           <div className="stack">
             <div>
               <b>
-                {day(post.startsAt)} · {time(post.startsAt)}–{time(post.endsAt)}{" "}
-                {zone(post.startsAt)}
+                {day(post.startsAt)} · {timeRange(post.startsAt, post.endsAt, true)}
               </b>
               <p className="muted">
                 {post.titleName} · {fitLabel(w.lineup)}

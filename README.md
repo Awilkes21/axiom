@@ -92,6 +92,7 @@ Run `docker compose run --rm backend npm run migrate` before starting the update
 
 - **Team settings** lets managers choose a game format and optionally override the number of players needed per team. Clear the size to follow the format again. Changes apply to future bookings. Each invitation and opening keeps its original format.
 - **Practice lineup** assigns players, substitutes and staff independently of permissions. The creator of a one-player team starts in the lineup.
+- **Profile → Local time** lets you switch between the default 12-hour clock and 24-hour time. This preference is saved per account in the current browser. Dates and times follow the device’s time zone, including when traveling. The home time zone on your profile is for reference.
 - **My availability → Weekly hours** saves a recurring schedule in your browser’s time zone. Copy a week, then mark half hours available or unavailable. **This week** saves exceptions. **Clear** leaves a time unanswered. **Use weekly hours** removes that week’s exceptions.
 - [Schedule → Best times](http://localhost:3001/dashboard?view=best) ranks blocks with the same players available throughout and finds matching openings. A single unavailable half hour rules out a player for the block. A partial reply counts as incomplete. Substitutes can cover missing starters.
 - **Find scrims → Lineup available throughout** checks the next 14 days against each opening’s lineup size. Choose a date for a later window.

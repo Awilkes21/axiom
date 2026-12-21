@@ -3,6 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, ChevronRight, Plus, Search, Pencil, MessageSquare } from "lucide-react";
+import { useClock } from "@/components/layout/local-clock";
 import { useWorkspace } from "@/components/layout/page-shell";
 import { Loading, Problem, Empty, Title, Status, Pager, Modal, Monogram } from "@/components/ui";
 import { TeamSearch } from "@/components/team-search";
@@ -18,9 +19,10 @@ import {
 } from "@/lib/api/endpoints";
 import {
   localDate,
+  localPeriod,
   midnight,
   day,
-  time,
+  zoneSpan,
   zone,
   halfHours,
   weekOf,
@@ -123,6 +125,7 @@ function Schedule({
   find: () => void;
 }) {
   const { team, members } = details;
+  const { time, periods } = useClock();
   const { games, user, notify } = useWorkspace();
   const game = games.find((g) => g.id === team.titleId);
   const role = members.find((m) => m.accountId === user?.id)?.role;
@@ -147,7 +150,7 @@ function Schedule({
     [booking, book] = useState<{ date: Date; slot?: string; minutes?: number }>();
   const size = team.format.lineupSize;
   const [minutes, duration] = useState(team.format.durationMinutes);
-  const [period, shift] = useState(2);
+  const [chosenPeriod, shift] = useState<number>();
   const [slot, inspect] = useState("");
   const feed = useRequest(String(team.id), () => getUpcomingScrims(team.id));
   const availability = useRequest(
@@ -162,6 +165,7 @@ function Schedule({
   const match =
     list.find((m) => m.id === focus) ?? list.find((m) => m.status !== "canceled") ?? list[0];
   const at = slot || (match?.status !== "canceled" ? match?.scheduledAt : undefined);
+  const period = chosenPeriod ?? (at ? localPeriod(at) : 2);
   const count = availability.data && coverageFor(members, availability.data, size);
   const info = slot && count ? count(slot, endTime(slot, 30)) : undefined;
   const starterIds = new Set(
@@ -180,8 +184,7 @@ function Schedule({
     select(m?.id ?? 0);
     change("Week");
     inspect("");
-    const hour = new Date(m?.scheduledAt ?? onDay(active, d)[0]?.scheduledAt ?? "").getHours();
-    shift(Number.isFinite(hour) ? Math.floor(hour / 8) : 2);
+    shift(undefined);
   }
   function revealDetails() {
     if (window.innerWidth <= 900)
@@ -284,7 +287,10 @@ function Schedule({
         )
       ) : view === "Agenda" ? (
         <div className="stack">
-          <span className="muted">Upcoming scrims · {zone()}</span>
+          <span className="muted">
+            Upcoming scrims ·{" "}
+            {Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ")}
+          </span>
           <div className="rows agenda">
             {matches.map((m) => (
               <button
@@ -318,8 +324,7 @@ function Schedule({
                     pick(i);
                     select(0);
                     inspect("");
-                    const first = fixtures[0];
-                    if (first) shift(Math.floor(new Date(first.scheduledAt).getHours() / 8));
+                    if (fixtures.length) shift(undefined);
                   }}
                 >
                   <span className="day-label">
@@ -365,10 +370,8 @@ function Schedule({
           </div>
           <div className="between strip-caption">
             <small>
-              {role
-                ? "Starter coverage · " + period * 8 + ":00 – " + (period + 1) * 8 + ":00"
-                : "Upcoming scrims"}{" "}
-              · {zone()}
+              {role ? "Starter coverage · " + periods[period] : "Upcoming scrims"} ·{" "}
+              {zoneSpan(start, plusDays(start, 7))}
             </small>
             {role && (
               <select
@@ -404,7 +407,7 @@ function Schedule({
                       onClick={() => {
                         inspect("");
                         select(m.id);
-                        shift(Math.floor(new Date(m.scheduledAt).getHours() / 8));
+                        shift(undefined);
                         revealDetails();
                       }}
                     >
@@ -459,7 +462,7 @@ function Schedule({
             <aside className="stack">
               {slot ? (
                 <div id="day-inspector" className="panel stack">
-                  <div className="overline">Start time · {zone()}</div>
+                  <div className="overline">Start time · {zone(slot)}</div>
                   <h2>
                     {day(slot)} · {time(slot)}
                   </h2>
@@ -553,6 +556,7 @@ function Schedule({
       )}
       {editor && (
         <AvailabilityEditor
+          initialPeriod={view === "Week" ? period : undefined}
           team={team}
           date={view === "Week" || view === "Best times" ? start : today}
           close={() => edit(false)}
@@ -593,7 +597,7 @@ function range(a: Date, b: Date) {
   return label(a) + " – " + label(b);
 }
 function periodSlots(date: Date, period: number) {
-  return halfHours(date).filter((s) => Math.floor(new Date(s).getHours() / 8) === period);
+  return halfHours(date).filter((s) => localPeriod(s) === period);
 }
 function Roster({
   details,
@@ -610,6 +614,7 @@ function Roster({
   at?: string;
   inspect: (s: string) => void;
 }) {
+  const { time, hourLabel } = useClock();
   const slots = periodSlots(date, period);
   const counts = new Map(data.slots.map((s) => [s.startsAt, s]));
   const order = { starter: 0, sub: 1, staff: 2 };
@@ -640,10 +645,24 @@ function Roster({
               "minmax(144px,2fr) repeat(" + slots.length + ", minmax(25px,1fr))",
           }}
         >
-          <span className="overline">{zone()}</span>
-          {slots.map((s) => (
-            <time key={s}>{new Date(s).getMinutes() < 30 ? time(s).slice(0, 2) : ""}</time>
-          ))}
+          <span className="overline">
+            {slots.length ? zoneSpan(slots[0], slots[slots.length - 1]) : zone(date)}
+          </span>
+          {slots.map((s, i) => {
+            const d = new Date(s);
+            if (i % 2) return null;
+            return (
+              <time
+                key={s}
+                dateTime={s}
+                title={time(s) + " " + zone(s)}
+                style={{ gridColumn: "span " + Math.min(2, slots.length - i) }}
+              >
+                {d.getMinutes() === 0 ? hourLabel(d.getHours()) : time(d)}
+                {slots.length > 16 && <small>{zone(s)}</small>}
+              </time>
+            );
+          })}
           {roster.map((m) => (
             <div className="member-line" key={m.accountId}>
               <span title={playerName(m)}>
@@ -706,6 +725,7 @@ function Month({
   matches: CalendarScrim[];
   choose: (date: Date) => void;
 }) {
+  const { time } = useClock();
   const first = new Date(date.getFullYear(), date.getMonth(), 1);
   const length = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
   return (
@@ -758,6 +778,7 @@ function Match({
   clash?: CalendarScrim;
   refresh: () => void;
 }) {
+  const { time, timeRange } = useClock();
   const { user, notify } = useWorkspace();
   const { team, members } = details;
   const { run, busy, error } = useAction();
@@ -808,7 +829,7 @@ function Match({
         {m.format.teamCount > 2 && <p>{m.participants.map((t) => t.name).join(", ")}</p>}
         <small>{formatLabel(m.format)}</small>
         <p className="muted">
-          {day(m.scheduledAt)} · {time(m.scheduledAt)}–{time(scrimEnd(m))} {zone(m.scheduledAt)}
+          {day(m.scheduledAt)} · {timeRange(m.scheduledAt, scrimEnd(m), true)}
         </p>
       </div>
       {lineup && (

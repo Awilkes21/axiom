@@ -1,15 +1,19 @@
 "use client";
 import "./planner.css";
 import { lineupRole } from "@/lib/practice";
+import { useClock } from "@/components/layout/local-clock";
 import { useWorkspace } from "@/components/layout/page-shell";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   day,
   halfHours,
   localDate,
+  localPeriod,
   midnight,
   plusDays,
-  time,
+  weekKey,
+  weeklyKeys,
+  zoneSpan,
   weekOf,
   zone,
 } from "@/lib/schedule";
@@ -30,7 +34,9 @@ export function AvailabilityEditor({
   date,
   close,
   saved,
+  initialPeriod,
 }: {
+  initialPeriod?: number;
   team: Team;
   date: Date;
   close: () => void;
@@ -39,7 +45,14 @@ export function AvailabilityEditor({
   const start = midnight(date);
   const result = useRequest(team.id + localDate(start), () => readWeek(team.id, start));
   return result.data ? (
-    <Editor start={start} team={team} data={result.data} close={close} saved={saved} />
+    <Editor
+      initialPeriod={initialPeriod}
+      start={start}
+      team={team}
+      data={result.data}
+      close={close}
+      saved={saved}
+    />
   ) : (
     <Modal title="My availability" close={close}>
       {result.loading ? <Loading /> : <Problem text={result.error} retry={result.refresh} />}
@@ -47,27 +60,32 @@ export function AvailabilityEditor({
   );
 }
 type Answer = "yes" | "no" | "clear";
-function weekKey(s: string) {
-  return 1 + ((new Date(s).getDay() + 6) % 7) + "-" + time(s);
-}
 function Editor({
   team,
   data,
   start,
   close,
   saved,
+  initialPeriod,
 }: {
+  initialPeriod?: number;
   team: Team;
   data: TeamAvailability;
   start: Date;
   close: () => void;
   saved: () => void;
 }) {
+  const { time, periods } = useClock();
   const days = weekOf(start);
   const end = plusDays(start, 7).toISOString();
   const [weekly, toggle] = useState(false);
   const [brush, select] = useState<Answer>("yes");
-  const [period, change] = useState(2);
+  const [period, change] = useState(() => {
+    if (initialPeriod !== undefined) return initialPeriod;
+    const counts = [0, 0, 0];
+    for (const slot of data.mine) counts[localPeriod(slot)]++;
+    return counts.lastIndexOf(Math.max(...counts));
+  });
   const { run, busy, error } = useAction();
   const painting = useRef<Answer | null>(null),
     mouse = useRef(false);
@@ -76,12 +94,28 @@ function Editor({
   const dirty = changes.size > 0;
   useUnsavedChanges(dirty && !busy);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const slots = days.flatMap(halfHours);
+  const slots = useMemo(
+    () => weekOf(new Date(data.windowStart)).flatMap(halfHours),
+    [data.windowStart],
+  );
+  const savedZone = data.weekly?.timeZone;
+  const foreignKeys = useMemo(
+    () => (weekly && savedZone && savedZone !== timeZone ? weeklyKeys(slots, savedZone) : null),
+    [weekly, savedZone, timeZone, slots],
+  );
   const key = (s: string) => (weekly ? weekKey(s) : s);
   const original = new Map<string, Answer>();
   for (const s of (weekly ? data.weekly?.available : data.mine) ?? []) original.set(s, "yes");
   for (const s of (weekly ? data.weekly?.unavailable : data.unavailable) ?? [])
     original.set(s, "no");
+  if (foreignKeys) {
+    const saved = new Map(original);
+    original.clear();
+    slots.forEach((s, i) => {
+      const answer = saved.get(foreignKeys[i]);
+      if (answer) original.set(weekKey(s), answer);
+    });
+  }
   const answer = (s: string) => changes.get(key(s)) ?? original.get(key(s)) ?? "clear";
   function mark(list: string[], value: (s: string) => Answer) {
     update((previous) => {
@@ -130,9 +164,7 @@ function Editor({
       saved,
     );
   }
-  const times = days.map((d) =>
-    halfHours(d).filter((s) => Math.floor(new Date(s).getHours() / 8) === period),
-  );
+  const times = days.map((d) => halfHours(d).filter((s) => localPeriod(s) === period));
   const { user } = useWorkspace();
   const roster = useRequest("players:" + team.id, () => getTeamDetails(team.id));
   const players = new Set(
@@ -173,7 +205,7 @@ function Editor({
             ))}
           </div>
           <div className="tabs">
-            {["00 – 08", "08 – 16", "16 – 24"].map((p, i) => (
+            {periods.map((p, i) => (
               <button key={i} aria-pressed={period === i} onClick={() => change(i)}>
                 {p}
               </button>
@@ -181,14 +213,15 @@ function Editor({
           </div>
         </div>
         <p className="muted">
-          {team.name} · {weekly ? timeZone : zone(start.toISOString())} ·{" "}
+          {team.name} · {weekly ? timeZone : zoneSpan(start, end)} ·{" "}
           {weekly
             ? "Repeats each week. Individual dates take priority."
             : "Tap or drag to mark half hours. Counts include starters and subs."}
         </p>
         {weekly && data.weekly && timeZone !== data.weekly.timeZone && (
           <small className="warn">
-            Saved in {data.weekly.timeZone}. Saving here moves these hours to {timeZone}.
+            Showing this week in local time. Saving changes will move your weekly schedule from{" "}
+            {data.weekly.timeZone} to {timeZone}.
           </small>
         )}
         <div className="between">
@@ -287,8 +320,10 @@ function Editor({
                       }
                     }}
                   >
-                    {time(s)}
-                    {times[i].length > 16 ? " " + zone(s) : ""}{" "}
+                    <time dateTime={s}>
+                      {time(s)}
+                      {times[i].length > 16 && <small>{zone(s)}</small>}
+                    </time>
                     <span>
                       {value === "no" ? "×" : weekly ? (selected ? "✓" : "") : n || "–"}
                     </span>

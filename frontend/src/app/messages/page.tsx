@@ -16,7 +16,8 @@ import {
   getTeamDetails,
 } from "@/lib/api/endpoints";
 import type { Conversation, Team } from "@/types/domain";
-import { day, time } from "@/lib/schedule";
+import { useClock } from "@/components/layout/local-clock";
+import { day } from "@/lib/schedule";
 import "./messages.css";
 
 export default function Messages() {
@@ -31,6 +32,7 @@ export default function Messages() {
   );
 }
 function Inbox({ team, to }: { team: Team; to: number }) {
+  const { time } = useClock();
   const { teams } = useWorkspace();
   const router = useRouter();
   const [id, select] = useState(0),
@@ -49,8 +51,12 @@ function Inbox({ team, to }: { team: Team; to: number }) {
   const needsThread = following && !!to && !target && !threads.loading && to !== team.id;
   const recipient = useRequest(needsThread ? String(to) : null, () => getTeamDetails(to));
   const active =
-    list.find((c) => c.id === id) ?? (following ? target : undefined) ?? (id ? undefined : list[0]);
-  const visible = list.filter((c) => other(c).name.toLowerCase().includes(q.trim().toLowerCase()));
+    list.find((c) => c.id === id) ??
+    (following ? target : undefined) ??
+    (id ? undefined : list[0]);
+  const visible = list.filter((c) =>
+    other(c).name.toLowerCase().includes(q.trim().toLowerCase()),
+  );
   useEffect(() => {
     if (!id && active) select(active.id);
   }, [id, active]);
@@ -188,6 +194,7 @@ function Thread({
   refresh: () => void;
   back: () => void;
 }) {
+  const { time } = useClock();
   const feed = useRequest(String(id), () => listConversationMessages(id));
   const { busy, run, error } = useAction();
   const log = useRef<HTMLDivElement>(null);

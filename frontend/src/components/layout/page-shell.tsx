@@ -9,6 +9,7 @@ import { setRealtimeTeamSubscriptions } from "@/lib/realtime/events";
 import { useRealtimeEvents } from "@/hooks/use-realtime-events";
 import { useRequest } from "@/hooks/use-request";
 import type { Game, Team, User } from "@/types/domain";
+import { LocalClock } from "./local-clock";
 import { Brand, Loading, Problem } from "@/components/ui";
 
 type Workspace = {
@@ -181,7 +182,9 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
         ) : (
           <>
             <Problem text={catalog.error} retry={catalog.refresh} />
-            {children}
+            <LocalClock key={user?.id} accountId={user?.id}>
+              {children}
+            </LocalClock>
           </>
         )}
       </main>

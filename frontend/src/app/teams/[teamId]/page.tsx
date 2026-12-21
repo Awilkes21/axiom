@@ -9,7 +9,8 @@ import { AvailabilityEditor } from "@/components/calendar/availability-calendar"
 import { ScrimForm } from "@/components/calendar/scrim-form";
 import { useRequest, useAction } from "@/hooks/use-request";
 import { matchName } from "@/lib/practice";
-import { day, time, manages, playerName, midnight, localDate } from "@/lib/schedule";
+import { useClock } from "@/components/layout/local-clock";
+import { day, manages, playerName, midnight, localDate } from "@/lib/schedule";
 import {
   getTeamDetails,
   getUpcomingScrims,
@@ -40,6 +41,7 @@ export default function TeamPage() {
   );
 }
 function Club({ details, reload }: { details: TeamDetails; reload: () => void }) {
+  const { time } = useClock();
   const { team, members } = details;
   const { user, team: active, games, refresh, notify } = useWorkspace();
   const me = members.find((m) => m.accountId === user?.id);
