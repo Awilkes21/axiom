@@ -1,0 +1,13 @@
+**
+!package*.json
+!eslint.config.mjs
+!frontend/package*.json
+!frontend/tsconfig.json
+!frontend/src/**
+!frontend/tests/**
+!backend/demo/**
+!backend/integration/**
+!backend/src/**
+!websocket/src/**
+!websocket/test/**
+!websocket/integration/**

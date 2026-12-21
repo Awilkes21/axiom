@@ -1,0 +1,89 @@
+x-app: &app
+  restart: unless-stopped
+  logging:
+    driver: local
+  init: true
+
+services:
+  db:
+    <<: *app
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: axiom
+      POSTGRES_USER: axiom
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set a URL-safe DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "axiom", "-d", "axiom"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    <<: *app
+    image: axiom/backend:${RELEASE:?Missing release ID}
+    environment:
+      DB_URL: postgres://axiom:${DB_PASSWORD}@db:5432/axiom
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      FRONTEND_ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN}
+      WEBSOCKET_EVENTS_URL: http://websocket:5001/events
+      WEBSOCKET_EVENTS_TOKEN: ${EVENT_TOKEN:?Set EVENT_TOKEN}
+      DISCORD_WEBHOOK_KEY: ${DISCORD_WEBHOOK_KEY:-}
+      MODERATOR_ACCOUNT_IDS: ${MODERATOR_ACCOUNT_IDS:-}
+      RELEASE: ${RELEASE}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/ready').then(r => process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  websocket:
+    <<: *app
+    image: axiom/websocket:${RELEASE}
+    environment:
+      WS_EVENTS_TOKEN: ${EVENT_TOKEN}
+      MEMBERSHIPS_URL: http://backend:4000/teams
+      FRONTEND_ORIGIN: ${PUBLIC_ORIGIN}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5001/health').then(r => process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  frontend:
+    <<: *app
+    image: axiom/frontend:${RELEASE}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/login').then(r => process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  nginx:
+    <<: *app
+    image: axiom/nginx:${RELEASE}
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+      websocket:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/api/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+volumes:
+  pgdata:

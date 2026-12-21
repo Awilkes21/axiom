@@ -1,6 +1,8 @@
 services:
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      target: development
     env_file:
       - ./backend/.env
     environment:
@@ -16,7 +18,9 @@ services:
         condition: service_healthy
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      target: development
     env_file:
       - ./frontend/.env
     environment:
@@ -33,7 +37,9 @@ services:
       - websocket
 
   websocket:
-    build: ./websocket
+    build:
+      context: ./websocket
+      target: development
     env_file:
       - ./websocket/.env
     ports:

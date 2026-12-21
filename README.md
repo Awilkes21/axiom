@@ -275,57 +275,16 @@ Docker Compose includes an Nginx reverse proxy for local single-origin access:
 
 The Nginx container generates a local self-signed certificate on startup. Browsers and command-line clients will warn about it; this is expected for local development. Use `curl -k` when testing the HTTPS endpoint from the command line.
 
-## VPS Deployment
+## CI and deployment
 
-1. Install Docker Engine and the Docker Compose plugin on the VPS.
-2. Clone the repository:
+[GitHub Actions](.github/workflows/ci.yml) runs `build-and-test` on every branch push, pull request and merge queue entry. Branch protection on `main` should require the up-to-date GitHub Actions check named `build-and-test`, including for administrators.
 
-```sh
-git clone https://github.com/Awilkes21/axiom.git
-cd axiom
-```
-
-3. Create production env files from the examples:
+Run the same checks locally with Docker Compose v2, Bash and curl.
 
 ```sh
-cp db/.env.example db/.env
-cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env
-cp websocket/.env.example websocket/.env
+bash ops/ci.sh
 ```
 
-4. Update production values:
+The script builds production images, lints, checks TypeScript, runs the test suites against disposable PostgreSQL, restores a backup and exercises the production proxy. It uses port 18080 by default. Set `CI_HTTP_PORT` to change it. No deployment secrets are needed.
 
-- Use a strong `JWT_SECRET`.
-- Use strong Postgres credentials.
-- Set `FRONTEND_ORIGIN` to the public frontend origin.
-- Set `NEXT_PUBLIC_API_URL` to the public API origin.
-- Set `NEXT_PUBLIC_WS_URL` to the public WebSocket URL, using `wss://` when HTTPS is enabled.
-- Set matching `WS_EVENTS_TOKEN` and `WEBSOCKET_EVENTS_TOKEN` if protecting internal event publishes.
-
-5. Start the stack:
-
-```sh
-docker compose up -d --build
-docker compose run --rm backend npm run migrate
-docker compose run --rm backend npm run seed
-```
-
-6. Confirm services:
-
-```sh
-docker compose ps
-docker compose logs -f
-```
-
-For a production domain, put Nginx, Caddy, Traefik, or another reverse proxy in front of the app. The reverse proxy should route frontend traffic to `frontend:3001`, API traffic to `backend:4000`, and WebSocket traffic to `websocket:5000`.
-
-## Continuous Integration
-
-GitHub Actions runs on push and pull request to `main`. CI builds the containers, checks service health, and runs backend tests.
-
-To run the workflow locally with `act`:
-
-```sh
-act push
-```
+For staging, production approval, backups, monitoring and recovery, follow the [release runbook](ops/README.md). The development Compose file and demo seed commands belong only in local development.

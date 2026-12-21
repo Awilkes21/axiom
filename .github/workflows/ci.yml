@@ -2,76 +2,94 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
-    paths:
-      - "backend/**"
-      - "frontend/**"
-      - "websocket/**"
-      - "docker-compose.ci.yml"
+    branches: ['**']
   pull_request:
-    branches: [ main ]
+  merge_group:
   workflow_dispatch:
+    inputs:
+      operation:
+        description: 'Deploy or roll back only on MVP (staging) or main (production)'
+        type: choice
+        options: [verify, deploy, rollback]
+        default: verify
+
+permissions:
+  contents: read
+
+env:
+  RELEASE: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
-
-    env:
-      BACKEND_DB_URL: ${{ secrets.BACKEND_DB_URL }}
-      BACKEND_JWT_SECRET: ${{ secrets.BACKEND_JWT_SECRET }}
-      FRONTEND_API_URL: ${{ secrets.FRONTEND_API_URL }}
-      WS_PORT: ${{ secrets.WS_PORT }}
-      WS_HEALTH_PORT: ${{ secrets.WS_HEALTH_PORT }}
-      POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
-      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
-      POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
-
+    timeout-minutes: 30
+    outputs:
+      target: ${{ steps.plan.outputs.target }}
+      version: ${{ env.RELEASE }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Cache Docker layers
-        uses: actions/cache@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: /tmp/.buildx-cache
-          key: ${{ runner.os }}-buildx-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-buildx-
-
-      - name: Build and run containers
+          persist-credentials: false
+      - name: Test code, release images, migrations and recovery
+        run: bash ops/ci.sh
+      - name: Select enabled deployment
+        id: plan
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.operation != 'verify')
+        env:
+          STAGING_ENABLED: ${{ vars.STAGING_ENABLED }}
+          PRODUCTION_ENABLED: ${{ vars.PRODUCTION_ENABLED }}
         run: |
-          docker compose -f docker-compose.ci.yml build --build-arg BUILDKIT_INLINE_CACHE=1
-          docker compose -f docker-compose.ci.yml up -d db
-          docker compose -f docker-compose.ci.yml run --rm backend npm run migrate
-          docker compose -f docker-compose.ci.yml run --rm backend npm run seed
-          docker compose -f docker-compose.ci.yml run --rm backend sh -c 'TEST_DATABASE_URL="$DB_URL" npm run test:practice'
-          docker compose -f docker-compose.ci.yml up -d
-
-      - name: Wait for services
-        run: sleep 15
-
-      - name: Check container status
-        run: |
-          docker compose -f docker-compose.ci.yml ps
-          if [ "$(docker compose -f docker-compose.ci.yml ps -q | xargs docker inspect -f '{{.State.Status}}' | grep -v running)" ]; then
-            echo "❌ One or more containers failed to start"
+          if [[ $GITHUB_REF == refs/heads/MVP && $STAGING_ENABLED == true ]]; then
+            echo target=staging >> "$GITHUB_OUTPUT"
+          elif [[ $GITHUB_REF == refs/heads/main && $PRODUCTION_ENABLED == true ]]; then
+            echo target=production >> "$GITHUB_OUTPUT"
+          elif [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+            echo "::error::Select an enabled deployment branch (MVP or main)."
             exit 1
           fi
-        
-      - name: Health check frontend
-        run: curl -f http://localhost:3001 || exit 1
+      - name: Package the tested images
+        if: steps.plan.outputs.target && inputs.operation != 'rollback'
+        run: |
+          docker image save axiom/{frontend,backend,websocket,nginx}:"$RELEASE" | gzip -1 > images.tar.gz
+          tar -cf release.tar images.tar.gz docker-compose.release.yml ops/{release,smoke}.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.plan.outputs.target && inputs.operation != 'rollback'
+        with:
+          name: release-${{ env.RELEASE }}
+          path: release.tar
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
 
-      - name: Health check backend
-        run: curl -f http://localhost:4000 || exit 1
-
-      - name: Health check websocket
-        run: curl -f http://localhost:5001/health || exit 1
-
-      # - name: Run backend tests
-      #   run: docker compose -f docker-compose.ci.yml exec -T backend npm test
-
-      - name: Shut down
-        run: docker compose -f docker-compose.ci.yml down
+  deploy:
+    needs: build-and-test
+    if: needs.build-and-test.outputs.target != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: ${{ needs.build-and-test.outputs.target }}
+    concurrency:
+      group: deploy-${{ needs.build-and-test.outputs.target }}
+      cancel-in-progress: false
+    env:
+      RELEASE: ${{ needs.build-and-test.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Refuse a superseded release
+        run: |
+          git fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.operation != 'rollback'
+        with:
+          name: release-${{ env.RELEASE }}
+      - name: Release with backup and health-gated rollback
+        env:
+          STAGE: ${{ needs.build-and-test.outputs.target }}
+          OPERATION: ${{ inputs.operation }}
+          DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: bash ops/ship.sh

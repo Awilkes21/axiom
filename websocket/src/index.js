@@ -21,7 +21,7 @@ const BROADCAST_EVENT_TYPES = new Set([
 
 const io = new Server(WS_PORT, {
   cors: {
-    origin: "*",
+    origin: process.env.FRONTEND_ORIGIN || "*",
   },
 });
 
@@ -110,8 +110,33 @@ io.on("connection", (socket) => {
   socket.data.subscribedTeamIds = new Set();
   logger.info("Socket.io client connected", { connectedClients: io.engine.clientsCount });
 
-  socket.on("subscribe", (payload = {}) => {
-    socket.data.subscribedTeamIds = toTeamSubscriptionSet(payload.teamIds);
+  let subscription = 0;
+  socket.on("subscribe", async (payload) => {
+    const revision = ++subscription;
+    const requested = toTeamSubscriptionSet(payload?.teamIds);
+    socket.data.subscribedTeamIds = new Set();
+    // Release clients use the same-origin proxy. Only the API can authorize
+    // team access, and an older lookup must never undo an unsubscribe.
+    if (process.env.MEMBERSHIPS_URL && requested.size) {
+      const token = socket.handshake.auth?.token;
+      try {
+        const response = token && await fetch(process.env.MEMBERSHIPS_URL, {
+          headers: { Authorization: `Bearer ${token}` },
+          redirect: "error",
+          signal: AbortSignal.timeout(5000),
+        });
+        const allowed = response?.ok ? (await response.json()).teams : [];
+        if (subscription !== revision) return;
+        socket.data.subscribedTeamIds = new Set(
+          allowed.map((t) => t.id).filter((id) => requested.has(id)),
+        );
+      } catch {
+        if (subscription !== revision) return;
+        logger.warn("Team subscription verification unavailable");
+      }
+    } else {
+      socket.data.subscribedTeamIds = requested;
+    }
     logger.info("Updated Socket.io client subscriptions", {
       subscribedTeamIds: [...socket.data.subscribedTeamIds],
     });
@@ -128,6 +153,8 @@ io.on("connection", (socket) => {
       return;
     }
 
+    // Production updates originate only from the internal authenticated API.
+    if (process.env.MEMBERSHIPS_URL) return;
     const event = message;
     logger.info("Received Socket.io event", { eventType: event?.type });
     if (BROADCAST_EVENT_TYPES.has(event?.type)) {

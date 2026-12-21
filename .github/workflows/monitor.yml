@@ -1,0 +1,30 @@
+name: Availability
+on:
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  availability:
+    if: vars.PRODUCTION_URL != '' || vars.STAGING_URL != ''
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check public HTTPS endpoints
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          STAGING_URL: ${{ vars.STAGING_URL }}
+        run: |
+          result=0
+          for origin in "$PRODUCTION_URL" "$STAGING_URL"; do
+            if [[ -n "$origin" ]]; then
+              [[ "$origin" =~ ^https://[a-zA-Z0-9.-]+$ ]] || exit 2
+              echo "Checking $origin"
+              bash ops/smoke.sh "$origin" || result=1
+            fi
+          done
+          exit "$result"

@@ -1,5 +1,6 @@
 "use client";
 
+import { getAuthToken } from "@/lib/auth/token";
 import { io, type Socket } from "socket.io-client";
 
 export type RealtimeEvent = {
@@ -27,7 +28,7 @@ let subscribedTeamIds: number[] = [];
 
 function getSocketConfig() {
   const rawUrl = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:5000";
-  const url = new URL(rawUrl);
+  const url = new URL(rawUrl, window.location.origin);
   const protocol =
     url.protocol === "wss:" ? "https:" : url.protocol === "ws:" ? "http:" : url.protocol;
   const normalizedPath = url.pathname.replace(/\/$/, "");
@@ -62,6 +63,7 @@ function connectRealtime() {
   const { baseUrl, path } = getSocketConfig();
   socket = io(baseUrl, {
     path,
+    auth: baseUrl === window.location.origin ? { token: getAuthToken() } : undefined,
     transports: ["websocket"],
   });
 
