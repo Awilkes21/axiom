@@ -3,6 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowUpRight, UserPlus, Pencil, Settings2 } from "lucide-react";
+import { DiscordSettings } from "@/components/discord-settings";
 import { Competition } from "@/components/competition";
 import { useWorkspace } from "@/components/layout/page-shell";
 import { Visibility, FormatFields, type FormatChoice } from "@/components/teams";
@@ -232,6 +233,7 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
 }
 type EditorProps = { close: () => void; done: (text: string) => void };
 function Settings({ team, close, done }: { team: Team } & EditorProps) {
+  const [discord, showDiscord] = useState(false);
   const { games } = useWorkspace();
   const [practice, configure] = useState<FormatChoice>({
     formatId: team.formatId,
@@ -242,31 +244,50 @@ function Settings({ team, close, done }: { team: Team } & EditorProps) {
   const { busy, run, error } = useAction();
   return (
     <Modal title="Team settings" close={close}>
-      <form
-        className="stack"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void run(
-            () => updateTeam(team.id, { name: name.trim(), visibility, ...practice }),
-            () => done("Team updated."),
-          );
-        }}
-      >
-        <label>
-          Team name
-          <input maxLength={100} value={name} onChange={(e) => edit(e.target.value)} required />
-        </label>
-        <FormatFields
-          game={games.find((g) => g.id === team.titleId)}
-          value={practice}
-          change={configure}
-        />
-        <Visibility value={visibility} change={set} />
-        <Problem text={error} />
-        <button className="primary" disabled={busy || !name.trim()}>
-          Save changes
-        </button>
-      </form>
+      <div className="stack">
+        <div className="tabs">
+          <button aria-pressed={!discord} onClick={() => showDiscord(false)}>
+            General
+          </button>
+          <button aria-pressed={discord} disabled={busy} onClick={() => showDiscord(true)}>
+            Discord
+          </button>
+        </div>
+        {discord ? (
+          <DiscordSettings teamId={team.id} />
+        ) : (
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(
+                () => updateTeam(team.id, { name: name.trim(), visibility, ...practice }),
+                () => done("Team updated."),
+              );
+            }}
+          >
+            <label>
+              Team name
+              <input
+                maxLength={100}
+                value={name}
+                onChange={(e) => edit(e.target.value)}
+                required
+              />
+            </label>
+            <FormatFields
+              game={games.find((g) => g.id === team.titleId)}
+              value={practice}
+              change={configure}
+            />
+            <Visibility value={visibility} change={set} />
+            <Problem text={error} />
+            <button className="primary" disabled={busy || !name.trim()}>
+              Save changes
+            </button>
+          </form>
+        )}
+      </div>
     </Modal>
   );
 }

@@ -102,6 +102,10 @@ export function Planner({ calendar = false }: { calendar?: boolean }) {
               ":" +
               details.data.team.format.id +
               ":" +
+              (params.get("start") ?? "") +
+              ":" +
+              (params.get("scrimId") ?? "") +
+              ":" +
               (params.get("date") ?? "") +
               ":" +
               (params.get("view") ?? "")
@@ -131,7 +135,9 @@ function Schedule({
   const game = games.find((g) => g.id === team.titleId);
   const role = members.find((m) => m.accountId === user?.id)?.role;
   const params = useSearchParams();
-  const initial = params.get("date");
+  const instant = params.get("start");
+  const initial =
+    instant && Number.isFinite(Date.parse(instant)) ? localDate(instant) : params.get("date");
   const today = midnight();
   const [start, move] = useState(() =>
     initial && /^\d{4}-\d\d-\d\d$/.test(initial) && Number.isFinite(Date.parse(initial))
@@ -139,7 +145,7 @@ function Schedule({
       : today,
   );
   const [index, pick] = useState(0),
-    [focus, select] = useState(0);
+    [focus, select] = useState(Number(params.get("scrimId")) || 0);
   const [view, change] = useState(
     role && params.get("view") === "best"
       ? "Best times"

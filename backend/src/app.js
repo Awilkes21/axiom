@@ -1,4 +1,5 @@
 import express from "express";
+import discordRoutes from "./routes/discord.routes.js";
 import cors from "cors";
 import pool from "./db.js";
 import systemRoutes from "./routes/system.routes.js";
@@ -33,6 +34,7 @@ app.use(systemRoutes);
 app.use(authRoutes);
 app.use(profileRoutes);
 app.use(teamsRoutes);
+app.use(discordRoutes);
 app.use(scrimsRoutes);
 app.use(discoveryRoutes);
 app.use(scrimMarketplaceRoutes);

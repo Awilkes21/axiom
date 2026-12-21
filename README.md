@@ -42,6 +42,16 @@ For local Docker, the example values are enough to boot the stack. At minimum, c
 
 If `WS_EVENTS_TOKEN` is set, set the same value as `WEBSOCKET_EVENTS_TOKEN` in `backend/.env`.
 
+## Discord notifications
+
+Team admins and managers can connect two optional incoming webhooks in **Teams → Team settings → Discord**. Use a regular Discord text channel for the team schedule and a different private channel for manager alerts. Follow [Discord’s webhook guide](https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks) to create each webhook. Paste its URL in Axiom, choose notifications, and select **Connect channel**. **Manage → Send test** posts a message to the saved destination. Axiom can check the channel ID, but only the Discord server administrator can verify who can read it.
+
+- Run the backend migrations, including `031_discord.sql`. Generate a stable secret once with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`.
+- Set `DISCORD_WEBHOOK_KEY` in the backend environment (Compose reads `backend/.env`). Keep the same secret on all API instances and across restarts. Store it separately from the database. Losing or replacing it requires reconnecting webhooks. Delivery stays off without a valid key.
+- Restart the backend. The API runs the queue worker and needs outbound HTTPS access to `discord.com`. Set `FRONTEND_ORIGIN` to the public HTTPS app origin to include links to the relevant practice or activity queue. Local HTTP previews omit links.
+- The worker checks every 15 seconds. It retries transient failures, pauses invalid destinations, and skips stale bookings. Reminders have a five-minute catch-up window. Delivery can repeat if the worker loses a Discord acknowledgment. Disconnecting clears pending deliveries. Revoke the webhook in Discord if its URL is exposed.
+- For offline verification, run `npm run test:practice` in `backend` with `TEST_DATABASE_URL` pointing to a disposable migrated database. The Discord tests stub the network.
+
 ## Run Locally With Docker
 
 Build and start everything:
