@@ -785,6 +785,7 @@ function Match({
   const { run, busy, error } = useAction();
   const role = members.find((p) => p.accountId === user?.id)?.role;
   const blocked = m.opponentBusy || clash?.status === "confirmed";
+  const expired = m.status === "pending" && Date.parse(m.scheduledAt) <= Date.now();
   const invite = incoming(m, team.id);
   function act(decision: "accepted" | "rejected" | "cancel") {
     const label =
@@ -819,7 +820,7 @@ function Match({
     <div id="day-inspector" className="match panel stack">
       <div className="between">
         <div className="overline">Scrim details</div>
-        <Status value={m.status} />
+        <Status value={expired ? "expired" : m.status} />
       </div>
       <div>
         <h2>
@@ -852,7 +853,7 @@ function Match({
                 time(clash.scheduledAt)}
         </p>
       )}
-      {role && invite && !m.offer && (
+      {role && invite && !expired && !m.offer && (
         <div className="actions">
           <button disabled={busy || blocked} className="primary" onClick={() => act("accepted")}>
             Accept invite
@@ -896,7 +897,7 @@ function Match({
         ) : (
           <small>A manager is negotiating this scrim.</small>
         ))}
-      {role && !m.offer && m.status === "pending" && !invite && (
+      {role && !expired && !m.offer && m.status === "pending" && !invite && (
         <p className="muted">Waiting for {matchName(m)} to reply.</p>
       )}
       {role && (

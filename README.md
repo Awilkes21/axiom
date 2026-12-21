@@ -86,9 +86,9 @@ Reset the database volume:
 docker compose down -v
 ```
 
-## Scheduling in 1.2
+## Scheduling in 1.2.1
 
-Run `docker compose run --rm backend npm run migrate` before starting the updated API. Migrations 024–029 retain existing bookings and availability. The last two add competitive profiles, team favorites and negotiated changes. Older invitations and openings stay independent because their original series membership was never recorded.
+Run `docker compose run --rm backend npm run migrate` before starting the updated API. Migrations 024–030 retain existing bookings and availability. Migration 030 preserves each application attempt, including the opening’s terms at submission. For older applications it uses the last known terms. Earlier withdrawals and declines overwritten by reapplication cannot be reconstructed. Older invitations and openings stay independent because their original series membership was never recorded.
 
 - **Team settings** lets managers choose a game format and optionally override the number of players needed per team. Clear the size to follow the format again. Changes apply to future bookings. Each invitation and opening keeps its original format.
 - **Practice lineup** assigns players, substitutes and staff independently of permissions. The creator of a one-player team starts in the lineup.
@@ -98,7 +98,11 @@ Run `docker compose run --rm backend npm run migrate` before starting the update
 - **Team → Competitive profile** lets managers set level, league, region, servers, languages, additional formats and practice goals. Availability sharing and public history start off. A public profile can show the last eight completed scrims shared by every participant. Members keep access to their own team's schedule.
 - **Find scrims → Recommended** ranks unbooked openings in supported formats. Full-block availability carries the most weight. A shared server, a nearby level in the same title, region, language, favorites and previous practice together also help. Overlapping invitations reduce the score. Open an item to see its reasons.
 - **Browse → Teams** lists public opponents in the same game. A manager can star partners for the team. Choose a shared block to prefill a direct invitation, or post a lobby for a multi-team format. The next 14 days of overlap use your team's format, exclude confirmed bookings and keep each player's answers private.
+- **Browse → Filters** narrows openings and teams by region, server, level and format. **Save filters** remembers those choices, favorites and availability filters for this account, team and game in this browser. Search text and specific dates are temporary. **Clear** resets the current view. **Forget filters** removes the saved settings.
 - **My activity** groups direct invitations, applications and offers by who needs to reply. Managers can propose a new start, duration or format. A counteroffer replaces the previous version and resets approvals. Offers expire at the earlier of the original or proposed start. Declining or withdrawing leaves the original terms in place.
+- **Counteroffer** and **Manage series** check the same players across each proposed block. Expand the lineup to see who can cover it. Availability is guidance, while confirmed scheduling conflicts prevent booking. The reply queue displays the remaining time and each offer’s local deadline.
+- **Sent → Withdraw application** closes the request and its attached offer. **Withdraw offer** alone keeps the underlying application active. Only the applicant’s managers can withdraw an application.
+- **History** keeps past decisions, expired invitations and completed sessions for managers. **Completed scrims → Rematch** opens an invitation with the previous opponent and duration, using the team's current format. It suggests a shared time when available. Review the invitation before sending. Multi-team formats use a new lobby opening.
 - **Find scrims → Browse → Full lineup** checks the next 14 days against each opening’s lineup size. Choose a date for a later window.
 - **New scrim → Repeat** creates up to eight weekly invitations or openings at the same local start time. Organizers can use **Manage series** on the schedule or in **My activity → My postings** to reschedule or cancel one date or all upcoming dates. A conflict with a confirmed booking rolls back the whole change. For changes to confirmed practice, the original booking holds until all participating teams approve the same terms. The final approval rechecks conflicts and moves the dates together. Pending applications to a changed opening are withdrawn.
 - Use direct invitations for two teams. For larger lobbies, post an opening. Each accepted team gets the booking on its calendar. The listing closes when full and reopens if a visiting team leaves.
@@ -123,7 +127,7 @@ COMMIT;
 
 The database generates a stable URL slug and supports titles without Latin letters. The first format by ID is used when no default is marked. Titles without a format use the number of roster starters (minimum one), two teams, and 120 minutes. Use positive lineup sizes, at least two teams and durations from 1 to 1440 minutes. The calendar uses half-hour starts. A partial final half hour still needs player coverage.
 
-Run `npm --prefix backend run test:practice` with `TEST_DATABASE_URL` set to a migrated, disposable UTF-8 database. The test rolls back its fixtures. It covers the catalog, daylight saving time, response overrides, permissions, lobby membership, stale edits, conflicting series changes, profile privacy, matching, counteroffers and multi-team approvals. Run `node --test frontend/tests/*.test.mjs` for scheduling and ranking tests.
+Run `npm --prefix backend run test:practice` with `TEST_DATABASE_URL` set to a migrated, disposable UTF-8 database. The main integration test rolls back its fixtures. The race test commits isolated fixtures so two HTTP requests can reach the same booking lock on independent connections, then removes its own test teams and accounts. The suite covers the catalog, daylight saving time, response overrides, permissions, lobby membership, stale edits, conflicting series changes, profile privacy, matching, counteroffers and multi-team approvals. Run `node --test frontend/tests/*.test.mjs` for scheduling and ranking tests.
 
 ## Practice data for local testing
 
@@ -149,7 +153,7 @@ Outside Docker, set `DB_URL` in your shell to point to local Postgres and run `n
 
 To try both sides of a booking, open Avery and Blair in separate browser profiles. As Avery, open **Find scrims → My activity → Sent** and find a pending request to Lantern. As Blair, open **My activity → Needs reply** and counter Daybreak’s request with a shorter duration. Review the revised terms as Avery, approve them and check both schedules.
 
-The seed adds 42 teams across six games and four weeks of practice starting today in US Eastern time. Run it again to extend the schedule through the next four weeks. It tracks generated teams and dates in `axiom_demo_seed`, leaves existing days and decisions intact, and stops if any demo email is already taken on first run. Use a fresh local database to replay the original scenarios.
+The seed adds 42 teams across six games, sample completed and expired sessions, and four weeks of practice starting today in US Eastern time. Run it again to extend the schedule through the next four weeks. It tracks generated teams and dates in `axiom_demo_seed`, leaves existing days and decisions intact, and stops if any demo email is already taken on first run. Use a fresh local database to replay the original scenarios.
 
 ## Rebuild And Restart
 

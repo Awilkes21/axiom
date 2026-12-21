@@ -1,4 +1,5 @@
 "use client";
+import { WithdrawApplication } from "@/components/withdraw-application";
 import { useState } from "react";
 import { useWorkspace } from "@/components/layout/page-shell";
 import { useAction } from "@/hooks/use-request";
@@ -22,7 +23,14 @@ export function Apply({
   const { notify } = useWorkspace();
   const { busy, run, error } = useAction();
   if (current && ["pending", "accepted"].includes(current.status))
-    return <Status value={current.status} label={"Request " + current.status} />;
+    return (
+      <div className="between">
+        <Status value={current.status} label={"Request " + current.status} />
+        {current.status === "pending" && (
+          <WithdrawApplication id={current.id} teamId={team.id} refresh={refresh} />
+        )}
+      </div>
+    );
   return (
     <form
       className="stack rule"

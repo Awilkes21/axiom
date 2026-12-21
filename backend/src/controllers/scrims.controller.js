@@ -311,7 +311,7 @@ export async function confirmScrimHandler(req, res) {
     const result = await db.query(
       `UPDATE scrims
        SET status = 'confirmed'
-       WHERE id = $1 AND status = 'pending'
+       WHERE id = $1 AND status = 'pending' AND scheduled_at>now() AT TIME ZONE 'UTC'
        RETURNING id, team1_id, team2_id, scheduled_at, scheduled_at + duration AS ends_at, status, requested_by_team_id,series_id,format,post_id`,
       [scrimId],
     );
@@ -448,10 +448,10 @@ export async function respondToScrimInviteHandler(req, res) {
     const nextStatus = decision === "accepted" ? "confirmed" : "canceled";
     const result = await db.query(
       `UPDATE scrims
-       SET status = $2
-       WHERE id = $1 AND status = 'pending'
+       SET status = $2, invite_declined=$3
+       WHERE id = $1 AND status = 'pending' AND scheduled_at>now() AT TIME ZONE 'UTC'
        RETURNING id, team1_id, team2_id, scheduled_at, scheduled_at + duration AS ends_at, status, requested_by_team_id,series_id,format,post_id`,
-      [scrimId, nextStatus],
+      [scrimId, nextStatus, decision === "rejected"],
     );
 
     if (!result.rowCount)

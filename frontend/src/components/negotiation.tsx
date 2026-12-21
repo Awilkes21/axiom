@@ -5,6 +5,7 @@ import { useWorkspace } from "@/components/layout/page-shell";
 import { useClock } from "@/components/layout/local-clock";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useAction } from "@/hooks/use-request";
+import { LineupPreview, previewConflict, usePreviewRoster } from "./calendar/lineup-preview";
 import { propose } from "@/lib/api/discovery";
 import { day, halfHours, localDate, wallTime, zone } from "@/lib/schedule";
 import { endTime, formatLabel } from "@/lib/practice";
@@ -18,6 +19,8 @@ type Props = {
   opponent: string;
   terms: Terms;
   previousId?: number;
+  originalStart?: string;
+  postId?: number;
   refresh: () => void;
   label?: string;
 };
@@ -40,6 +43,8 @@ function Editor({
   id,
   kind,
   previousId,
+  originalStart = terms.start,
+  postId,
   close,
   refresh,
 }: Props & { close: () => void }) {
@@ -51,6 +56,7 @@ function Editor({
     [minutes, duration] = useState((Date.parse(terms.end) - Date.parse(terms.start)) / 60000),
     [note, write] = useState("");
   const [format, change] = useState(terms.format);
+  const preview = usePreviewRoster(team.id);
   const modes = [
     terms.format,
     ...(games.find((g) => g.id === team.titleId)?.formats ?? []).filter(
@@ -61,6 +67,16 @@ function Editor({
   ];
   const valid = !!start && Date.parse(start) > Date.now() && minutes > 0 && minutes <= 1440;
   const end = valid ? endTime(start, minutes) : "";
+  const booked =
+    valid &&
+    previewConflict({
+      context: preview,
+      start,
+      end,
+      scrimId: kind === "scrims" ? id : undefined,
+      postId,
+    })?.status === "confirmed";
+  const deadline = valid && Date.parse(start) < Date.parse(originalStart) ? start : originalStart;
   const changed = start !== terms.start || end !== terms.end || format.id !== terms.format.id;
   const dirty = changed || !!note;
   useUnsavedChanges(dirty && !busy);
@@ -72,10 +88,10 @@ function Editor({
       }}
     >
       <form
-        className="stack"
+        className="stack offer-editor"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!valid || !changed) return;
+          if (!valid || !changed || booked) return;
           void run(
             () =>
               propose({
@@ -157,12 +173,28 @@ function Editor({
             >
               {modes.map((f) => (
                 <option key={String(f.id)} value={String(f.id)}>
-                  {f.name} · {f.lineupSize} per team
+                  {f.name}
                 </option>
               ))}
             </select>
           </label>
         </div>
+        {valid && (
+          <div className="rule">
+            <b className="accent">
+              {day(start)} · {timeRange(start, end, true)}
+            </b>
+            <p>{formatLabel(format)}</p>
+            <LineupPreview
+              context={preview}
+              start={start}
+              end={end}
+              size={format.lineupSize}
+              scrimId={kind === "scrims" ? id : undefined}
+              postId={postId}
+            />
+          </div>
+        )}
         <label>
           Note (optional)
           <textarea
@@ -172,20 +204,12 @@ function Editor({
             placeholder="What works better for your team?"
           />
         </label>
-        {valid && (
-          <div className="rule">
-            <b className="accent">
-              {day(start)} · {timeRange(start, end, true)}
-            </b>
-            <p>{formatLabel(format)}</p>
-          </div>
-        )}
         <small>
-          All teams must approve before the schedule changes. Accepting an offer confirms the
-          scrim.
+          All teams must approve by {day(deadline)} at {time(deadline)} {zone(deadline)}. The
+          schedule stays unchanged until then.
         </small>
         <Problem text={error} />
-        <button className="primary" disabled={busy || !valid || !changed}>
+        <button className="primary" disabled={busy || !valid || !changed || booked}>
           {busy ? "Sending…" : "Send offer"}
         </button>
       </form>

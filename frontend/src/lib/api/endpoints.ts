@@ -255,7 +255,7 @@ export function leaveLobby(id: number, teamId: number) {
   });
 }
 export function readPractice(key: string) {
-  return apiFetch<{ dates: Occurrence[] }>("/practice/" + key, {
+  return apiFetch<{ dates: Occurrence[]; teamId: number }>("/practice/" + key, {
     auth: true,
     redirectOnUnauthorized: true,
   });

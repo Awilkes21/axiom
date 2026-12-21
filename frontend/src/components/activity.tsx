@@ -1,14 +1,17 @@
 "use client";
 import Link from "next/link";
+import { useState, useEffect } from "react";
+import { WithdrawApplication } from "./withdraw-application";
+import { timeLeft } from "@/lib/discovery";
 import { useClock } from "@/components/layout/local-clock";
 import { useWorkspace } from "@/components/layout/page-shell";
 import { useAction } from "@/hooks/use-request";
-import { Empty, Problem, Status } from "@/components/ui";
+import { Empty, Problem } from "@/components/ui";
 import { ManagePractice } from "@/components/calendar/series-editor";
 import { OfferButton } from "@/components/negotiation";
 import { decideScrimApplication, respondToScrimInvite } from "@/lib/api/endpoints";
 import { answerOffer } from "@/lib/api/discovery";
-import { day, incoming } from "@/lib/schedule";
+import { day, incoming, zone } from "@/lib/schedule";
 import {
   conflict,
   endTime,
@@ -28,35 +31,56 @@ type Item = {
   terms: Terms;
   type: "applications" | "scrims" | "offers";
   id: number;
-  status: string;
+  applicationId?: number;
+  postId?: number;
+  expiresAt: string;
   note?: string;
   blocked?: boolean;
   offer?: Offer;
   series?: boolean;
 };
+export function useActivityClock(data: Activity | undefined) {
+  const [now, tick] = useState(() => Date.now());
+  useEffect(() => {
+    const wake = () => tick(Date.now());
+    const expires =
+      data?.offers.reduce((next, o) => {
+        const end = Date.parse(o.expiresAt);
+        return end > now ? Math.min(end, next) : next;
+      }, Infinity) ?? Infinity;
+    const timer = setTimeout(wake, Math.max(10, Math.min(30000, expires - Date.now())));
+    window.addEventListener("focus", wake);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", wake);
+    };
+  }, [data, now]);
+  return now;
+}
+
 export function collectActivity(
   id: number,
   data: Activity | undefined,
   matches: CalendarScrim[],
+  now: number,
 ) {
   const items: Item[] = [];
-  const pending =
-    data?.offers.filter((o) => o.status === "pending").flatMap((o) => o.changes) ?? [];
-  for (const offer of data?.offers ?? []) {
+  const active =
+    data?.offers.filter((o) => o.status === "pending" && Date.parse(o.expiresAt) > now) ?? [];
+  const pending = active.flatMap((o) => o.changes);
+  for (const offer of active) {
     const others = offer.teams.filter((t) => t.id !== id);
     items.push({
-      queue:
-        offer.status !== "pending"
-          ? "History"
-          : offer.approvals.includes(id)
-            ? "Sent"
-            : "Needs reply",
+      queue: offer.approvals.includes(id) ? "Sent" : "Needs reply",
       opponent: others.map((t) => t.name).join(", "),
       opponentId: others.length === 1 ? others[0].id : undefined,
       type: "offers",
       terms: offer.changes[0],
       id: offer.id,
-      status: offer.status,
+      expiresAt: offer.expiresAt,
+      applicationId: data?.requests.find(
+        (a) => a.requestingTeamId === id && a.id === offer.changes[0].applicationId,
+      )?.id,
       note: offer.note,
       blocked: offer.changes.some(
         (c) =>
@@ -67,56 +91,57 @@ export function collectActivity(
     });
   }
   for (const a of data?.requests ?? []) {
-    if (pending.some((c) => c.applicationId === a.id)) continue;
+    if (
+      a.status !== "pending" ||
+      Date.parse(a.start) <= now ||
+      pending.some((c) => c.applicationId === a.id)
+    )
+      continue;
     const host = a.hostTeamId === id;
     items.push({
-      queue: a.status !== "pending" ? "History" : host ? "Needs reply" : "Sent",
+      queue: host ? "Needs reply" : "Sent",
       opponent: a.opponent,
       opponentId: host ? a.requestingTeamId : a.hostTeamId,
       terms: a,
       type: "applications",
       id: a.id,
-      status: a.status,
+      applicationId: host ? undefined : a.id,
+      postId: a.postId,
+      expiresAt: a.start,
       note: a.message ?? undefined,
       blocked: a.busy,
     });
   }
   for (const m of matches) {
-    if (m.postId || pending.some((c) => c.scrimId === m.id)) continue;
     if (
-      m.status === "confirmed" &&
-      data?.offers.some(
-        (o) => o.status === "accepted" && o.changes.some((c) => c.scrimId === m.id),
-      )
+      m.postId ||
+      m.status !== "pending" ||
+      Date.parse(m.scheduledAt) <= now ||
+      pending.some((c) => c.scrimId === m.id)
     )
       continue;
     const end = scrimEnd(m);
     items.push({
-      queue:
-        m.status !== "pending" || Date.parse(m.scheduledAt) <= Date.now()
-          ? "History"
-          : incoming(m, id)
-            ? "Needs reply"
-            : "Sent",
+      queue: incoming(m, id) ? "Needs reply" : "Sent",
       opponent: m.opponent.name,
       opponentId: m.opponent.id,
       terms: { start: m.scheduledAt, end, format: m.format },
       type: "scrims",
       id: m.id,
-      status:
-        m.status === "pending" && Date.parse(m.scheduledAt) <= Date.now() ? "expired" : m.status,
+      expiresAt: m.scheduledAt,
       blocked:
         m.opponentBusy || conflict(matches, m.scheduledAt, end, m.id)?.status === "confirmed",
       series: !!m.seriesId,
     });
   }
   return items.sort(
-    (a, b) => Number(!!b.offer) - Number(!!a.offer) || a.terms.start.localeCompare(b.terms.start),
+    (a, b) => Number(!!b.offer) - Number(!!a.offer) || a.expiresAt.localeCompare(b.expiresAt),
   );
 }
 
 type Props = {
   team: Team;
+  now: number;
   refresh: () => void;
   lineupAt: (start: string, end: string, size: number) => Coverage | undefined;
 };
@@ -131,9 +156,7 @@ export function ActivityList({
       <Empty>
         {queue === "Needs reply"
           ? "You're caught up. No requests need a reply."
-          : queue === "Sent"
-            ? "No outstanding requests."
-            : "No resolved requests or offers."}
+          : "No outstanding requests."}
       </Empty>
     );
   return (
@@ -145,13 +168,12 @@ export function ActivityList({
   );
 }
 
-function ActivityRow({ team, refresh, item, lineupAt }: Props & { item: Item }) {
-  const { timeRange } = useClock();
+function ActivityRow({ team, refresh, item, lineupAt, now }: Props & { item: Item }) {
+  const { timeRange, time } = useClock();
   const { notify } = useWorkspace();
   const { run, error, busy } = useAction();
-  const { id, opponent, opponentId, terms, offer, status, type, note, queue, blocked } = item;
-  const incoming = queue === "Needs reply",
-    closed = queue === "History";
+  const { id, opponent, opponentId, terms, offer, type, note, queue, blocked } = item;
+  const incoming = queue === "Needs reply";
   const label = offer
     ? offer.changes.length > 1
       ? "Series change"
@@ -214,7 +236,12 @@ function ActivityRow({ team, refresh, item, lineupAt }: Props & { item: Item }) 
       <div className="stack">
         <div className="inline">
           <span className="overline">{label}</span>
-          {closed && <Status value={status} />}
+          <time
+            dateTime={item.expiresAt}
+            className={Date.parse(item.expiresAt) - now < 3600000 ? "warn" : "muted"}
+          >
+            {timeLeft(item.expiresAt, now)}
+          </time>
         </div>
         <h2>{opponent}</h2>
         {offer ? (
@@ -225,27 +252,30 @@ function ActivityRow({ team, refresh, item, lineupAt }: Props & { item: Item }) 
                   Original ·{" "}
                   {block({ start: c.from, end: endTime(c.from, c.duration), format: c.original })}
                 </small>
-                <b className={closed ? "" : "accent"}>{block(c)}</b>
+                <b className="accent">{block(c)}</b>
               </div>
             ))}
             <small>
               Proposed by {sender?.name} · {offer.approvals.length}/{offer.teams.length} approved
-              {!closed &&
-                " · Awaiting " +
-                  offer.teams
-                    .filter((t) => !offer.approvals.includes(t.id))
-                    .map((t) => t.name)
-                    .join(", ")}
+              {" · Awaiting " +
+                offer.teams
+                  .filter((t) => !offer.approvals.includes(t.id))
+                  .map((t) => t.name)
+                  .join(", ")}
+            </small>
+            <small>
+              Offer expires {day(offer.expiresAt)} · {time(offer.expiresAt)}{" "}
+              {zone(offer.expiresAt)}
             </small>
           </>
         ) : (
           <div>{block(terms)}</div>
         )}
-        {!closed && (!offer || offer.changes.length === 1) && (
+        {(!offer || offer.changes.length === 1) && (
           <CoverageHint value={lineupAt(terms.start, terms.end, terms.format.lineupSize)} />
         )}
         {note && <p className="note-body">{note}</p>}
-        {!closed && blocked && <p className="warn">A team is already booked at this time.</p>}
+        {blocked && <p className="warn">A team is already booked at this time.</p>}
         <Problem text={error} />
       </div>
       <div className="actions">
@@ -258,14 +288,15 @@ function ActivityRow({ team, refresh, item, lineupAt }: Props & { item: Item }) 
             {offer ? "Approve" : "Accept"}
           </button>
         )}
-        {!closed &&
-          (!offer || (incoming && offer.changes.length === 1)) &&
+        {(!offer || (incoming && offer.changes.length === 1)) &&
           (incoming || type === "applications") && (
             <OfferButton
               team={team}
               opponent={opponent}
               terms={terms}
               previousId={offer?.id}
+              originalStart={source?.from}
+              postId={source?.postId ?? item.postId}
               id={source?.applicationId ?? source?.scrimId ?? id}
               kind={source?.applicationId || type === "applications" ? "applications" : "scrims"}
               refresh={refresh}
@@ -281,13 +312,16 @@ function ActivityRow({ team, refresh, item, lineupAt }: Props & { item: Item }) 
             Decline
           </button>
         )}
-        {!closed && offer?.proposer === team.id && (
+        {offer?.proposer === team.id && (
           <button className="secondary" disabled={busy} onClick={() => decide("withdraw")}>
             Withdraw offer
           </button>
         )}
-        {!closed && !incoming && type === "scrims" && (
+        {!incoming && type === "scrims" && (
           <ManagePractice id={id} kind="scrims" series={!!item.series} refresh={refresh} />
+        )}
+        {item.applicationId && (
+          <WithdrawApplication teamId={team.id} id={item.applicationId} refresh={refresh} />
         )}
         {opponentId && (
           <Link className="link" href={"/messages?teamId=" + team.id + "&to=" + opponentId}>

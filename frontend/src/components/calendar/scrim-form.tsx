@@ -45,7 +45,7 @@ export function ScrimForm({
   close: () => void;
   done: (date: Date, direct: boolean, count: number) => void;
   matches: CalendarScrim[];
-  opponent?: Team;
+  opponent?: Pick<Team, "id" | "name">;
 }) {
   const { time, timeRange } = useClock();
   const { games, teams } = useWorkspace();

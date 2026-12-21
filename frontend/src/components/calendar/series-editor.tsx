@@ -6,6 +6,7 @@ import { useWorkspace } from "@/components/layout/page-shell";
 import { useRequest, useAction } from "@/hooks/use-request";
 import { changePractice, readPractice, type Occurrence } from "@/lib/api/endpoints";
 import { localDate, day, halfHours, plusDays, wallTime, zone } from "@/lib/schedule";
+import { LineupPreview, usePreviewRoster } from "./lineup-preview";
 import { endTime } from "@/lib/practice";
 
 type Props = { id: number; kind: "posts" | "scrims"; series: boolean; refresh: () => void };
@@ -23,6 +24,7 @@ export function ManagePractice({ id, kind, series, refresh }: Props) {
         (request.data ? (
           <Editor
             dates={request.data.dates}
+            teamId={request.data.teamId}
             id={id}
             path={key}
             close={() => show(false)}
@@ -46,6 +48,7 @@ export function ManagePractice({ id, kind, series, refresh }: Props) {
 }
 
 function Editor({
+  teamId,
   id,
   path,
   dates,
@@ -54,11 +57,13 @@ function Editor({
 }: {
   id: number;
   path: string;
+  teamId: number;
   dates: Occurrence[];
   close: () => void;
   done: (msg: string) => void;
 }) {
   const { time, timeRange } = useClock();
+  const preview = usePreviewRoster(teamId);
   const selected = dates.find((d) => d.id === id)!;
   const { games } = useWorkspace();
   const formats = (games.find((g) => g.id === selected.titleId)?.formats ?? []).filter(
@@ -217,15 +222,28 @@ function Editor({
         )}
         <div className="rows">
           {schedule.map((d, i) => (
-            <div className="row between" key={d.id}>
-              <small>
-                {day(targets[i].start)} · {time(targets[i].start)} · {d.status}
-              </small>
-              <b>
-                {d.start
-                  ? day(d.start) + " · " + timeRange(d.start, endTime(d.start, duration), true)
-                  : "Choose another time"}
-              </b>
+            <div className="review-date" key={d.id}>
+              <div className="row between">
+                <small>
+                  {day(targets[i].start)} · {time(targets[i].start)} · {d.status}
+                </small>
+                <b>
+                  {d.start
+                    ? day(d.start) + " · " + timeRange(d.start, endTime(d.start, duration), true)
+                    : "Choose another time"}
+                </b>
+              </div>
+              {d.start && duration > 0 && duration <= 1440 && (
+                <LineupPreview
+                  context={preview}
+                  start={d.start}
+                  end={endTime(d.start, duration)}
+                  size={
+                    (formats.find((f) => confirmed && f.id === formatId) ?? d.format).lineupSize
+                  }
+                  {...(path.startsWith("posts/") ? { postId: d.id } : { scrimId: d.id })}
+                />
+              )}
             </div>
           ))}
         </div>

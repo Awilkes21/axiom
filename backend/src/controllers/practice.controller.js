@@ -38,7 +38,7 @@ export async function leaveLobby(req, res) {
       return res.status(409).json({ message: "Your team is no longer booked." });
     const remaining = ids.filter((t) => t !== team && t !== row.team1_id);
     await db.query(
-      "UPDATE scrim_applications SET status='withdrawn' WHERE scrim_post_id=$1 AND requesting_team_id=$2",
+      "UPDATE scrim_applications SET status='withdrawn' WHERE scrim_post_id=$1 AND requesting_team_id=$2 AND status='accepted'",
       [row.post, team],
     );
     await db.query("UPDATE scrim_posts SET status='open' WHERE id=$1", [row.post]);
@@ -153,7 +153,7 @@ export async function managePractice(req, res) {
     if (!current) return res.status(404).json({ message: "This date is no longer upcoming." });
     if (!(await hasTeamManagementAccess(db, req.auth.accountId, current.owner)))
       return res.status(403).json({ message: "Only the organizer can manage this schedule." });
-    if (!write) return res.json({ dates: current.dates });
+    if (!write) return res.json({ dates: current.dates, teamId: current.owner });
     const targets = current.dates.filter((r) => scope === "series" || r.id === id);
     if (
       targets.length !== dates.length ||

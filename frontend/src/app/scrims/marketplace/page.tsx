@@ -26,25 +26,42 @@ import { LineupDetail } from "@/components/calendar/best-times";
 import {
   type Coverage,
   conflict,
+  endTime,
   coverageFor,
   matchName,
   formatLabel,
   lineupLabel,
 } from "@/lib/practice";
-import { fit, compareFit, type Partner } from "@/lib/discovery";
+import { fit, compareFit, type HistoryEntry } from "@/lib/discovery";
 import { discover, getActivity } from "@/lib/api/discovery";
 import { Favorite, ProfileFacts } from "@/components/competition";
 import { Partners, inspect } from "@/components/partners";
-import { ActivityList, collectActivity, type Queue } from "@/components/activity";
+import { History } from "@/components/history";
+import { DiscoveryFilters, useBrowseFilters } from "@/components/discovery-filters";
+import { defaults, matchesPreferences } from "@/lib/browse";
+import {
+  ActivityList,
+  collectActivity,
+  useActivityClock,
+  type Queue,
+} from "@/components/activity";
 import { OfferButton } from "@/components/negotiation";
 import "./market.css";
 
 export default function Marketplace() {
-  const { team, game } = useWorkspace();
+  const { team, game, user } = useWorkspace();
   const params = useSearchParams();
   return (
     <Market
-      key={(team?.id ?? "none") + ":" + (game?.id ?? "all") + ":" + params.toString()}
+      key={
+        (user?.id ?? "anon") +
+        ":" +
+        (team?.id ?? "none") +
+        ":" +
+        (game?.id ?? "all") +
+        ":" +
+        params.toString()
+      }
       team={team}
     />
   );
@@ -68,11 +85,26 @@ function Market({ team }: { team?: Team }) {
     view === "host" ? "My postings" : view === "sent" ? "Sent" : "Needs reply",
   );
   const [directory, browse] = useState(view === "teams");
-  const [favorites, save] = useState(false);
-  const [create, open] = useState<{ opponent?: Partner; slot?: string } | null>(null);
+  const preset = useBrowseFilters(
+    ["axiom.browse", user?.id, team?.id, game?.id].join("."),
+    !!d || params.has("postId") || params.has("fit"),
+  );
+  const { prefs, set: setPrefs } = preset;
+  const { favorites } = prefs;
+  const facets = [prefs.level, prefs.server, prefs.region, prefs.format].filter(Boolean).length;
+  const [create, open] = useState<{
+    opponent?: Pick<Team, "id" | "name">;
+    slot?: string;
+    minutes?: number;
+  } | null>(null);
   const [id, select] = useState(Number(params.get("postId")) || 0);
   const [q, search] = useState("");
-  const [only, filter] = useState(params.get("fit") === "1");
+  const [fromLink, override] = useState(params.get("fit") === "1");
+  const only = fromLink || prefs.full;
+  function filter(enabled: boolean) {
+    override(false);
+    setPrefs({ ...prefs, full: enabled });
+  }
   const [date, pick] = useState(
     /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d)) ? d : "",
   );
@@ -94,9 +126,26 @@ function Market({ team }: { team?: Team }) {
     getTeamAvailability(team!.id, from, 14),
   );
   const matches = feed.data?.scrims ?? [];
-  const items = collectActivity(team?.id ?? 0, inbox.data ?? undefined, matches);
+  const now = useActivityClock(inbox.data ?? undefined);
+  const items = collectActivity(team?.id ?? 0, inbox.data ?? undefined, matches, now);
   const count = items.filter((i) => i.queue === "Needs reply").length;
   const clubs = new Map(discovery.data?.teams.map((t) => [t.id, t]));
+  function rematch(previous: HistoryEntry) {
+    if (!team) return;
+    const minutes = Math.round((Date.parse(previous.end) - Date.parse(previous.start)) / 60000);
+    if (team.format.teamCount > 2) {
+      open({ minutes });
+      return;
+    }
+    if (!previous.opponentId || !previous.opponent) return;
+    const partner = clubs.get(previous.opponentId);
+    const windows =
+      minutes <= team.format.durationMinutes
+        ? partner?.windows.filter((w) => Date.parse(w) > Date.now())
+        : undefined;
+    const slot = windows?.find((w) => !conflict(matches, w, endTime(w, minutes))) ?? windows?.[0];
+    open({ minutes, slot, opponent: { id: previous.opponentId, name: previous.opponent } });
+  }
   function applied(p: ScrimPost) {
     return applications.data?.applications.find(
       (a) => a.scrimPostId === p.id && a.requestingTeamId === team?.id,
@@ -134,7 +183,7 @@ function Market({ team }: { team?: Team }) {
       const club = clubs.get(p.hostTeamId);
       return (
         (!dayFilter || dayFilter === localDate(p.startsAt)) &&
-        (!favorites || club?.favorite) &&
+        (!team || matchesPreferences(prefs, club, p.format)) &&
         [
           p.hostTeamName,
           p.notes,
@@ -170,6 +219,7 @@ function Market({ team }: { team?: Team }) {
           !!lineup?.ready && !blocked,
           lineup ? Math.max(0, size - lineup.starters.length - lineup.subs.length) : undefined,
           clash?.status === "pending",
+          lineup ? Math.max(0, size - lineup.starters.length) : 0,
         );
       return { p, lineup, clash, blocked, club, match };
     })
@@ -306,25 +356,48 @@ function Market({ team }: { team?: Team }) {
                 <input
                   type="checkbox"
                   checked={favorites}
-                  onChange={(e) => save(e.target.checked)}
+                  onChange={(e) => setPrefs({ ...prefs, favorites: e.target.checked })}
                 />
                 Favorites
               </label>
             )}
-            {(q || dayFilter || (only && !partners) || favorites) && (
+            {team && (
+              <button
+                className="secondary filter-toggle"
+                aria-expanded={preset.expanded}
+                aria-controls="browse-options"
+                onClick={() => preset.expand(!preset.expanded)}
+              >
+                Filters{facets ? " · " + facets : ""}
+                {preset.stored && !preset.changed ? " · Saved" : ""}
+              </button>
+            )}
+            {(q ||
+              dayFilter ||
+              (only && !partners) ||
+              favorites ||
+              facets > 0 ||
+              (partners && prefs.shared)) && (
               <button
                 className="link"
                 onClick={() => {
                   pick("");
                   search("");
-                  filter(false);
-                  save(false);
+                  override(false);
+                  setPrefs(defaults);
                 }}
               >
                 Clear
               </button>
             )}
           </div>
+        )}
+        {team && tab === "Browse" && preset.expanded && (
+          <DiscoveryFilters
+            state={preset}
+            discovery={discovery.data ?? undefined}
+            modes={game?.formats ?? []}
+          />
         )}
         <Problem
           text={problem}
@@ -347,8 +420,11 @@ function Market({ team }: { team?: Team }) {
         )}
         {loading ? (
           <Loading />
-        ) : problem ? null : activity && team && queue !== "My postings" ? (
+        ) : problem ? null : activity && team && queue === "History" ? (
+          <History team={team} rematch={rematch} />
+        ) : activity && team && queue !== "My postings" ? (
           <ActivityList
+            now={now}
             lineupAt={lineupAt}
             team={team}
             items={items}
@@ -359,7 +435,11 @@ function Market({ team }: { team?: Team }) {
           <Partners
             team={team}
             manager={manager}
-            teams={discovery.data?.teams ?? []}
+            teams={(discovery.data?.teams ?? []).filter((t) =>
+              matchesPreferences({ ...prefs, shared: false, favorites: false }, t),
+            )}
+            open={prefs.shared}
+            only={(next) => setPrefs({ ...prefs, shared: next })}
             refresh={discovery.refresh}
             invite={(opponent, slot) => open({ opponent, slot })}
             query={q}
@@ -475,6 +555,14 @@ function Market({ team }: { team?: Team }) {
                 <div className="rationale">
                   <h3>Why this match</h3>
                   <p>{match.reasons.join(" · ")}</p>
+                  {match.concerns.length > 0 && (
+                    <div className="considerations">
+                      <b>Worth checking</b>
+                      {match.concerns.map((note) => (
+                        <span key={note}>{note}</span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
               {club && (
@@ -496,17 +584,19 @@ function Market({ team }: { team?: Team }) {
                 <div className="rule">
                   <b className={lineup.ready ? "accent" : ""}>{lineupLabel(lineup)}</b>
                   {!lineup.ready && <LineupDetail lineup={lineup} />}
-                  <p className="muted">
-                    {lineup.ready
-                      ? lineup.starters.length >= lineup.size
-                        ? "Starters cover the full block."
-                        : "Full block with substitutes."
-                      : lineup.unanswered.length
-                        ? "Still waiting on player availability."
-                        : "Short " +
-                          (lineup.size - lineup.starters.length - lineup.subs.length) +
-                          " for the full block."}
-                  </p>
+                  {!ranked && (
+                    <p className="muted">
+                      {lineup.ready
+                        ? lineup.starters.length >= lineup.size
+                          ? "Starters cover the full block."
+                          : "Full block with substitutes."
+                        : lineup.unanswered.length
+                          ? "Still waiting on player availability."
+                          : "Short " +
+                            (lineup.size - lineup.starters.length - lineup.subs.length) +
+                            " for the full block."}
+                    </p>
+                  )}
                 </div>
               ) : (
                 team &&
@@ -523,8 +613,8 @@ function Market({ team }: { team?: Team }) {
                           show("Browse");
                           browse(false);
                           search("");
-                          save(false);
-                          filter(false);
+                          override(false);
+                          setPrefs(defaults);
                         }
                         pick(localDate(selected.startsAt));
                       }
@@ -549,7 +639,7 @@ function Market({ team }: { team?: Team }) {
                   <Applicants
                     pending={
                       inbox.data?.offers
-                        .filter((o) => o.status === "pending")
+                        .filter((o) => o.status === "pending" && Date.parse(o.expiresAt) > now)
                         .flatMap((o) => o.changes.map((c) => c.applicationId)) ?? []
                     }
                     review={(id) =>
@@ -605,6 +695,7 @@ function Market({ team }: { team?: Team }) {
                 : midnight()
           }
           initialSlot={create.slot}
+          initialMinutes={create.minutes}
           opponent={create.opponent}
           matches={matches}
           close={() => open(null)}
@@ -658,6 +749,11 @@ function Applicants({
   useRealtimeEvents((e) => {
     if (e.type === "message:created" || e.type.startsWith("scrim:")) list.refresh();
   });
+  const latest = new Map<number, NonNullable<typeof list.data>["applications"][number]>();
+  for (const application of list.data?.applications ?? []) {
+    if ((latest.get(application.requestingTeamId)?.id ?? 0) < application.id)
+      latest.set(application.requestingTeamId, application);
+  }
   return (
     <div className="stack rule">
       <h3>Applications</h3>
@@ -667,7 +763,7 @@ function Applicants({
       ) : !list.data?.applications.length ? (
         <p className="muted">No applications yet.</p>
       ) : (
-        list.data.applications.map((a) => (
+        [...latest.values()].map((a) => (
           <div className="stack" key={a.id}>
             <div className="between">
               <b>{a.requestingTeamName}</b>
@@ -718,6 +814,7 @@ function Applicants({
                     team={team}
                     opponent={a.requestingTeamName}
                     id={a.id}
+                    postId={post.id}
                     kind="applications"
                     terms={{ start: post.startsAt, end: post.endsAt, format: post.format }}
                     refresh={() => {

@@ -13,13 +13,14 @@ export async function activity(req, res) {
   if (!Number.isInteger(team)) return res.status(400).json({ message: "Choose a team." });
   if (!(await hasTeamManagementAccess(db, req.auth.accountId, team)))
     return res.status(403).json({ message: "Only team managers can review requests." });
+  const active = req.query.pending === "1";
   const offers = await db.query(
-    `SELECT o.id,o.proposer,o.approvals,o.note,o.changes,o.created_at AS "createdAt",
+    `SELECT o.id,o.proposer,o.approvals,o.note,o.changes,o.created_at AS "createdAt",o.expires_at AS "expiresAt",
    CASE WHEN status='pending' AND expires_at<=now() AT TIME ZONE 'UTC' THEN 'expired' ELSE status END AS status,
    (SELECT jsonb_agg(jsonb_build_object('id',id,'name',name) ORDER BY id) FROM teams WHERE id=ANY(o.participants)) teams
    FROM practice_offers o WHERE participants @> ARRAY[$1]::int[]
-   AND ((status='pending' AND expires_at>now() AT TIME ZONE 'UTC') OR created_at>now()-interval '30 days') ORDER BY created_at DESC`,
-    [team],
+   AND ((status='pending' AND expires_at>now() AT TIME ZONE 'UTC') OR (NOT $2 AND created_at>now()-interval '30 days')) ORDER BY created_at DESC`,
+    [team, active],
   );
   const requests = await db.query(
     `SELECT a.id,a.message,a.requesting_team_id AS "requestingTeamId",p.id AS "postId",p.host_team_id AS "hostTeamId",
@@ -30,8 +31,9 @@ export async function activity(req, res) {
    JOIN teams t ON t.id=CASE WHEN p.host_team_id=$1 THEN a.requesting_team_id ELSE p.host_team_id END
    LEFT JOIN scrims s ON s.post_id=p.id
    WHERE (p.host_team_id=$1 OR a.requesting_team_id=$1) AND p.starts_at>now() AT TIME ZONE 'UTC'
+   AND (NOT $2 OR (a.status='pending' AND p.status='open'))
    ORDER BY p.starts_at,a.id`,
-    [team],
+    [team, active],
   );
   return res.json({ offers: offers.rows, requests: requests.rows });
 }

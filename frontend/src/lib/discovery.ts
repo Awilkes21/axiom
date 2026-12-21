@@ -49,11 +49,22 @@ export type Offer = {
   id: number;
   teams: { id: number; name: string }[];
   approvals: number[];
+  expiresAt: string;
   proposer: number;
   status: string;
   note: string;
   changes: Change[];
   createdAt: string;
+};
+export type HistoryEntry = Terms & {
+  id: number;
+  kind: "applications" | "offers" | "scrims";
+  opponent: string | null;
+  opponentId: number | null;
+  status: string;
+  note: string | null;
+  changes: Change[] | null;
+  happened: string;
 };
 export type Activity = { offers: Offer[]; requests: RequestRow[] };
 export type Proposal = {
@@ -87,7 +98,13 @@ export function fit(
   ready: boolean,
   short: number | undefined,
   pending: boolean,
+  subsNeeded = 0,
 ) {
+  const concerns: string[] = [];
+  if (ready && subsNeeded > 0)
+    concerns.push("Needs " + subsNeeded + (subsNeeded === 1 ? " substitute" : " substitutes"));
+  if (!ready && short) concerns.push("Short " + short + (short === 1 ? " player" : " players"));
+  if (!ready && short === undefined) concerns.push("Lineup not checked yet");
   const reasons: string[] = [];
   let score = 0;
   const add = (n: number, label: string) => {
@@ -104,15 +121,23 @@ export function fit(
   if (other) {
     const server = shared(mine.servers, other.servers);
     if (server) add(14, server + " server");
+    else if (mine.servers?.length && other.servers?.length)
+      concerns.push("No shared preferred server");
     if (mine.region && mine.region.toLowerCase() === other.region?.toLowerCase())
       add(10, mine.region + " region");
+    else if (mine.region && other.region) concerns.push("Different region · " + other.region);
     const level = mine.levels.indexOf(mine.level),
       rival = mine.levels.indexOf(other.level);
     if (level >= 0 && rival >= 0) {
       const delta = Math.abs(level - rival);
       if (delta === 0) add(17, "Same level · " + mine.level);
       else if (delta === 1) add(8, "Adjacent level · " + other.level);
-      else score -= 6;
+      else {
+        score -= 6;
+        concerns.push(
+          delta + " levels " + (rival > level ? "higher" : "lower") + " · " + other.level,
+        );
+      }
     }
     const language = shared(mine.languages, other.languages);
     if (language) add(3, "Shared language · " + language);
@@ -123,11 +148,19 @@ export function fit(
       );
     if (other.favorite) add(12, "Saved partner");
   }
-  return { score, reasons, both, compatible, ready };
+  return { score, reasons, concerns, both, compatible, ready };
 }
 
 // Compare coverage first so profile details cannot outweigh a full lineup.
 type Fit = ReturnType<typeof fit> | null | undefined;
 export function compareFit(a: Fit, b: Fit) {
   return Number(!!b?.ready) - Number(!!a?.ready) || (b?.score ?? 0) - (a?.score ?? 0);
+}
+
+export function timeLeft(expires: string, now: number) {
+  const mins = Math.ceil((Date.parse(expires) - now) / 60000);
+  if (mins <= 0) return "Expired";
+  if (mins < 60) return mins + "m left";
+  if (mins < 1440) return Math.floor(mins / 60) + "h " + (mins % 60) + "m left";
+  return Math.floor(mins / 1440) + "d " + Math.floor((mins % 1440) / 60) + "h left";
 }

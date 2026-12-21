@@ -1,5 +1,12 @@
 import { apiFetch } from "./client";
-import type { Profile, Discovery, TeamProfile, Proposal, Activity } from "../discovery";
+import type {
+  Profile,
+  Discovery,
+  TeamProfile,
+  Proposal,
+  Activity,
+  HistoryEntry,
+} from "../discovery";
 
 const auth = { auth: true, redirectOnUnauthorized: true };
 function write<T>(path: string, method: string, body?: unknown) {
@@ -18,10 +25,21 @@ export const discover = (teamId: number, start: string) =>
 export const savePartner = (teamId: number, other: number, add: boolean) =>
   write<{ favorite: boolean }>("/teams/" + teamId + "/partners/" + other, add ? "PUT" : "DELETE");
 export const getActivity = (teamId: number) =>
-  apiFetch<Activity>("/teams/" + teamId + "/activity", auth);
+  apiFetch<Activity>("/teams/" + teamId + "/activity?pending=1", auth);
 export const propose = (offer: Proposal) => write<{ id: number }>("/offers", "POST", offer);
 export const answerOffer = (
   id: number,
   teamId: number,
   decision: "accept" | "decline" | "withdraw",
 ) => write<{ status: string }>("/offers/" + id, "PATCH", { teamId, decision });
+
+export const withdrawApplication = (id: number, teamId: number) =>
+  write<{ withdrawn: true }>("/scrim-applications/" + id + "/withdraw", "PATCH", { teamId });
+export const getHistory = (teamId: number, filter: string, offset: number) =>
+  apiFetch<{ entries: HistoryEntry[]; more: boolean }>(
+    "/teams/" +
+      teamId +
+      "/activity/history?" +
+      new URLSearchParams({ filter, offset: String(offset) }),
+    auth,
+  );

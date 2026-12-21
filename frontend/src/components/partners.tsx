@@ -27,10 +27,17 @@ export function Partners({
   teams,
   query,
   favorites,
+  open,
+  only,
   ...props
-}: Props & { teams: Partner[]; query: string; favorites: boolean }) {
+}: Props & {
+  teams: Partner[];
+  query: string;
+  favorites: boolean;
+  open: boolean;
+  only: (next: boolean) => void;
+}) {
   const [id, select] = useState(0);
-  const [open, only] = useState(false);
   const { time } = useClock();
   const list = teams
     .filter(

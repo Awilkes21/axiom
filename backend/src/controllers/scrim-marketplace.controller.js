@@ -59,7 +59,7 @@ function toScrimApplicationDto(row) {
 
 async function createScrimConversationMessage(
   db,
-  { hostTeamId, requestingTeamId, accountId, body, messageType, metadata },
+  { hostTeamId, requestingTeamId, accountId, body, messageType, metadata, senderTeamId },
 ) {
   const conversation = await getOrCreateTeamConversation(db, {
     team1Id: hostTeamId,
@@ -71,7 +71,8 @@ async function createScrimConversationMessage(
 
   await createConversationMessage(db, {
     conversationId: conversation.id,
-    senderTeamId: messageType === "scrim_response" ? hostTeamId : requestingTeamId,
+    senderTeamId:
+      senderTeamId ?? (messageType === "scrim_response" ? hostTeamId : requestingTeamId),
     senderAccountId: accountId,
     body,
     messageType,
@@ -268,60 +269,16 @@ export async function createScrimApplicationHandler(req, res) {
     const existingResult = await db.query(
       `SELECT id, status
        FROM scrim_applications
-       WHERE scrim_post_id = $1 AND requesting_team_id = $2
+       WHERE scrim_post_id = $1 AND requesting_team_id = $2 AND status IN ('pending','accepted')
        LIMIT 1`,
       [postId, requestingTeamId],
     );
 
-    if (existingResult.rowCount > 0) {
-      const existing = existingResult.rows[0];
-      if (existing.status === "pending" || existing.status === "accepted") {
-        return res.status(409).json({ message: "Application already exists for this team." });
-      }
-
-      const updateResult = await db.query(
-        `WITH active AS (SELECT id FROM scrim_posts WHERE id=$2 AND status='open' AND xmin::text=$5 FOR UPDATE)
-         UPDATE scrim_applications
-         SET status = 'pending',
-             message = $3,
-             requested_by_account_id = $4
-         WHERE id = $1 AND status IN ('rejected','withdrawn') AND EXISTS (SELECT 1 FROM active)
-         RETURNING id, scrim_post_id, requesting_team_id, requested_by_account_id, message, status, created_at`,
-        [existing.id, postId, message ?? null, req.auth.accountId, post.revision],
-      );
-      if (!updateResult.rowCount)
-        return res.status(409).json({ message: "Opening changed. Refresh before applying." });
-
-      const decorated = await db.query(
-        `SELECT
-           sa.id, sa.scrim_post_id, sa.requesting_team_id, t.name AS requesting_team_name,
-           sa.requested_by_account_id, sa.message, sa.status, sa.created_at
-         FROM scrim_applications sa
-         JOIN teams t ON t.id = sa.requesting_team_id
-         WHERE sa.id = $1`,
-        [updateResult.rows[0].id],
-      );
-
-      await publishRealtimeEvent(
-        await createScrimConversationMessage(db, {
-          hostTeamId: post.host_team_id,
-          requestingTeamId,
-          accountId: req.auth.accountId,
-          body: (message ?? "").trim() || "Requested a scrim.",
-          messageType: "scrim_request",
-          metadata: {
-            scrimPostId: postId,
-            scrimApplicationId: updateResult.rows[0].id,
-            startsAt: post.starts_at,
-          },
-        }),
-      );
-
-      return res.status(201).json({ application: toScrimApplicationDto(decorated.rows[0]) });
-    }
+    if (existingResult.rowCount > 0)
+      return res.status(409).json({ message: "Application already exists for this team." });
 
     const result = await db.query(
-      `WITH active AS (SELECT id FROM scrim_posts WHERE id=$1 AND status='open' AND xmin::text=$5 FOR UPDATE)
+      `WITH active AS (SELECT id FROM scrim_posts WHERE id=$1 AND status='open' AND starts_at>now() AT TIME ZONE 'UTC' AND xmin::text=$5 FOR UPDATE)
        INSERT INTO scrim_applications
        (scrim_post_id, requesting_team_id, requested_by_account_id, message, status)
        SELECT id, $2,$3,$4,'pending' FROM active ON CONFLICT DO NOTHING
@@ -438,7 +395,7 @@ export async function listMyScrimApplicationsHandler(req, res) {
            AND tm.team_id = sa.requesting_team_id
            AND tm.role = ANY($2::team_role[])
        )
-       ORDER BY sa.created_at DESC`,
+       ORDER BY sa.created_at DESC,sa.id DESC`,
       [req.auth.accountId, ["admin", "manager"]],
     );
 
@@ -464,7 +421,7 @@ export async function decideScrimApplicationHandler(req, res) {
     const applicationResult = await db.query(
       `SELECT
          sa.id, sa.scrim_post_id, sa.requesting_team_id, sa.status AS application_status,
-         sp.host_team_id, sp.starts_at, sp.ends_at, sp.status AS post_status,sp.format
+         sp.host_team_id, sp.starts_at, sp.ends_at, sp.status AS post_status,sp.format,sp.starts_at<=now() AT TIME ZONE 'UTC' AS expired
        FROM scrim_applications sa
        JOIN scrim_posts sp ON sp.id = sa.scrim_post_id
        WHERE sa.id = $1 FOR UPDATE OF sp`,
@@ -483,6 +440,7 @@ export async function decideScrimApplicationHandler(req, res) {
       });
     }
 
+    if (record.expired) return res.status(409).json({ message: "This request has expired." });
     if (record.post_status !== "open") {
       return res.status(400).json({ message: "Scrim post is not open." });
     }
@@ -606,5 +564,73 @@ export async function decideScrimApplicationHandler(req, res) {
         db.release();
       }
     }
+  }
+}
+
+export async function withdrawApplication(req, res) {
+  const id = Number(req.params.applicationId),
+    team = req.body?.teamId;
+  if (!Number.isInteger(id) || !Number.isInteger(team))
+    return res.status(400).json({ message: "Choose an application and team." });
+  const pool = req.app.locals.pool;
+  let db;
+  try {
+    if (!(await hasTeamManagementAccess(pool, req.auth.accountId, team)))
+      return res.status(403).json({ message: "Only the applicant’s managers can withdraw." });
+    db = await pool.connect();
+    await db.query("BEGIN");
+    const request = (
+      await db.query(
+        `SELECT a.scrim_post_id,p.host_team_id,p.starts_at
+     FROM scrim_applications a JOIN scrim_posts p ON p.id=a.scrim_post_id
+     WHERE a.id=$1 AND a.requesting_team_id=$2 AND a.status='pending'
+       AND p.status='open' AND p.starts_at>now() AT TIME ZONE 'UTC' FOR UPDATE OF p`,
+        [id, team],
+      )
+    ).rows[0];
+    if (!request)
+      return res
+        .status(409)
+        .json({ message: "This team has no pending application for that opening." });
+    // The application trigger supersedes any offer still referencing this attempt.
+    const result = await db.query(
+      "UPDATE scrim_applications SET status='withdrawn' WHERE id=$1 AND status='pending'",
+      [id],
+    );
+    if (!result.rowCount)
+      return res.status(409).json({ message: "The application has already changed." });
+    const event = await createScrimConversationMessage(db, {
+      hostTeamId: request.host_team_id,
+      requestingTeamId: team,
+      accountId: req.auth.accountId,
+      body: "Withdrew the scrim request.",
+      messageType: "scrim_response",
+      senderTeamId: team,
+      metadata: {
+        scrimPostId: request.scrim_post_id,
+        scrimApplicationId: id,
+        startsAt: request.starts_at,
+        decision: "withdrawn",
+      },
+    });
+    await db.query("COMMIT");
+    db.release();
+    db = null;
+    await publishRealtimeEvent(event);
+    return res.json({ withdrawn: true });
+  } catch (error) {
+    if (error.code === "40P01")
+      return res
+        .status(409)
+        .json({ message: "Another manager is updating this request. Refresh and try again." });
+    console.error("Withdraw application failed", error);
+    return res.status(500).json({ message: "Could not withdraw the application." });
+  } finally {
+    if (db)
+      try {
+        await db.query("ROLLBACK");
+      } finally {
+        db.release();
+      }
   }
 }

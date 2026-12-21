@@ -414,7 +414,15 @@ async function seed(db) {
       for (const [g, clubs] of world.entries()) {
         await availability(db, clubs, days, g);
         for (const day of days) await schedule(db, clubs, day, games[g], g);
-        if (!state) await chat(db, clubs, games[g]);
+        if (!state) {
+          // Make rematches and expired invitations available on a fresh demo.
+          const past = days[0].at(19);
+          const earlier = (daysAgo) =>
+            new Date(Date.parse(past) - daysAgo * 86400000).toISOString();
+          await scrim(db, clubs[0], clubs[1], earlier(2), "confirmed", clubs[1]);
+          await scrim(db, clubs[0], clubs[2], earlier(3), "pending", clubs[0]);
+          await chat(db, clubs, games[g]);
+        }
       }
       await db.query(
         `INSERT INTO axiom_demo_seed VALUES (1,$1,$2,$3)

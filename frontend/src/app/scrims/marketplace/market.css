@@ -301,3 +301,118 @@ button.directory:hover {
   display: inline-block;
   vertical-align: middle;
 }
+
+.filter-toggle[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--raised);
+}
+.preference-bar {
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px;
+  border-block: 1px solid var(--line);
+  background: var(--panel);
+}
+.preference-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.preference-fields label,
+.preference-fields select {
+  min-width: 0;
+  width: 100%;
+}
+.preference-bar .between {
+  min-height: 28px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.considerations {
+  font-size: 13px;
+  color: var(--muted);
+  display: grid;
+  gap: 3px;
+  border-left: 2px solid var(--amber);
+  margin-top: 8px;
+  padding-left: 11px;
+}
+.considerations b {
+  color: var(--amber);
+}
+.activity-row time {
+  font: 12px var(--mono);
+}
+#history {
+  scroll-margin: 20px;
+}
+#history select {
+  width: auto;
+}
+.history-row {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 15px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.history-row .status {
+  display: flex;
+  margin-top: 4px;
+}
+.history-row .status.completed {
+  color: var(--accent);
+}
+.history-row small {
+  display: block;
+}
+.history-row .note-body,
+.history-row details {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.history-row summary {
+  cursor: pointer;
+}
+.history-row details p {
+  padding-top: 5px;
+}
+@media (max-width: 850px) {
+  .preference-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .history-row {
+    grid-template-columns: 102px minmax(0, 1fr);
+  }
+  .history-row .actions {
+    grid-column: 2;
+  }
+}
+@media (max-width: 600px) {
+  .market-page .filter-toggle {
+    order: 3;
+  }
+  .preference-bar {
+    padding: 12px;
+  }
+  .history-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .history-row .actions {
+    grid-column: auto;
+  }
+  .history-row > div:first-child {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .history-row .status {
+    margin-top: 0;
+  }
+}

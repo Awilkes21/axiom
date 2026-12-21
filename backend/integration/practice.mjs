@@ -384,8 +384,95 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
     assert.equal((await games()).find((g) => g.id === invitation.id).format.id, mode.id);
     await guest("patch", "/offers/" + proposed.offerId, { teamId: b.id, decision: "accept" });
     assert.equal((await games()).find((g) => g.id === invitation.id).format.id, solo.id);
+    const historyRoute = url + "/activity/history";
+    await guest("get", historyRoute, undefined, 403);
+    const testPost = (
+      await host("post", "/scrim-posts", {
+        hostTeamId: a.id,
+        startsAt: at(23),
+        endsAt: at(23, 19),
+      })
+    ).post;
+    const apply = async (message) =>
+      (
+        await guest("post", "/scrim-posts/" + testPost.id + "/applications", {
+          requestingTeamId: b.id,
+          message,
+        })
+      ).application;
+    const initial = await apply("first attempt");
+    const withdraw = "/scrim-applications/" + initial.id + "/withdraw";
+    await host("patch", withdraw, { teamId: b.id }, 403);
+    await host("patch", withdraw, { teamId: a.id }, 409);
+    const live = await host("post", "/offers", {
+      ...proposal,
+      id: initial.id,
+      start: at(23, 20),
+    });
+    const pendingReply = (await guest("get", rival + "/activity?pending=1")).offers.find(
+      (o) => o.id === live.id,
+    );
+    assert.equal(pendingReply.expiresAt, at(23));
+    await guest("patch", withdraw, { teamId: b.id });
+    await guest("patch", withdraw, { teamId: b.id }, 409);
+    await guest("patch", "/offers/" + live.id, { teamId: b.id, decision: "accept" }, 409);
+    const retry = await apply("second attempt");
+    assert.notEqual(initial.id, retry.id);
+    await host("patch", "/scrim-applications/" + retry.id + "/decision", {
+      decision: "rejected",
+    });
+    const final = await apply("last attempt");
+    await query(
+      "UPDATE scrim_posts SET starts_at='2020-01-01',ends_at='2020-01-01 01:00' WHERE id=$1",
+      [testPost.id],
+    );
+    await query(
+      "UPDATE application_terms SET starts_at='2020-01-01',ends_at='2020-01-01 01:00' WHERE application_id=$1",
+      [final.id],
+    );
+    await host(
+      "patch",
+      "/scrim-applications/" + final.id + "/decision",
+      { decision: "accepted" },
+      409,
+    );
+    const decisions = (await host("get", historyRoute + "?filter=applications")).entries;
+    assert.equal(decisions.find((r) => r.id === initial.id).status, "withdrawn");
+    assert.equal(decisions.find((r) => r.id === initial.id).start, at(23));
+    assert.equal(decisions.find((r) => r.id === retry.id).status, "declined");
+    assert.equal(decisions.find((r) => r.id === final.id).status, "expired");
+    assert.equal(
+      (await host("get", historyRoute + "?filter=offers")).entries.find((r) => r.id === live.id)
+        .status,
+      "superseded",
+    );
+    // A new response to the original terms after a counteroffer timed out
+    // must not rewrite that earlier offer's recorded outcome.
+    const elapsed = await guest("post", "/offers", { ...directProposal, start: at(20) });
+    assert.equal(
+      (await host("get", url + "/activity?pending=1")).offers.find((o) => o.id === elapsed.id)
+        .expiresAt,
+      at(20),
+    );
+    await query(
+      "UPDATE practice_offers SET created_at='2020-01-01',expires_at='2020-01-02' WHERE id=$1",
+      [elapsed.id],
+    );
+    await host("patch", "/offers/" + elapsed.id, { teamId: a.id, decision: "accept" }, 409);
+    assert.ok(
+      !(await host("get", url + "/activity?pending=1")).offers.some((o) => o.id === elapsed.id),
+    );
     // Old calendar/list routes must respect everyone's past-history preference.
     await query("UPDATE scrims SET scheduled_at='2020-01-03' WHERE id=$1", [invitation.id]);
+    assert.equal(
+      (await host("get", historyRoute + "?filter=offers")).entries.find(
+        (o) => o.id === elapsed.id,
+      ).status,
+      "expired",
+    );
+    const previous = (await host("get", historyRoute + "?filter=completed")).entries;
+    assert.equal(previous[0].opponentId, b.id);
+    assert.equal(previous[0].id, invitation.id);
     const history = async () => (await outsider("get", url + "/competition")).history;
     assert.equal((await history())[0].id, invitation.id);
     await guest("put", rival + "/competition", { ...profile, shareHistory: false });
