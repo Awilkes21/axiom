@@ -1,4 +1,5 @@
 "use client";
+import { Avatar } from "@/components/pictures";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -419,7 +420,11 @@ function Schedule({
                       }}
                     >
                       <time>{time(m.scheduledAt)}</time>
-                      <Monogram name={matchName(m)} />
+                      {m.format.teamCount > 2 ? (
+                        <Monogram name={matchName(m)} />
+                      ) : (
+                        <Avatar kind="team" id={m.opponent.id} name={matchName(m)} />
+                      )}
                       <b className="grow">{matchName(m)}</b>
                       <Status
                         value={m.status}

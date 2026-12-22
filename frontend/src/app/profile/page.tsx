@@ -1,4 +1,5 @@
 "use client";
+import { PictureEditor } from "@/components/picture-editor";
 import Link from "next/link";
 import { useState } from "react";
 import { useWorkspace } from "@/components/layout/page-shell";
@@ -90,6 +91,12 @@ function Settings({ user }: { user: User }) {
             void save();
           }}
         >
+          <PictureEditor
+            kind="player"
+            id={user.id}
+            name={user.displayName || "Player"}
+            identities={user.identities}
+          />
           <div className="pair">
             {fields.slice(0, 4).map((k, i) => (
               <label key={k}>

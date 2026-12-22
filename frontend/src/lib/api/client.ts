@@ -1,6 +1,6 @@
 import type { ApiResponse } from "@/types/api";
 
-const apiBaseUrl =
+export const apiBaseUrl =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:4000";
 
 type ApiFetchOptions = RequestInit & {

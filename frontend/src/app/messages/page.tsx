@@ -1,11 +1,12 @@
 "use client";
+import { Avatar } from "@/components/pictures";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Plus, Send } from "lucide-react";
 import { useWorkspace } from "@/components/layout/page-shell";
 import { TeamSearch } from "@/components/team-search";
-import { Title, Empty, Loading, Monogram, Modal, Problem } from "@/components/ui";
+import { Title, Empty, Loading, Modal, Problem } from "@/components/ui";
 import { useRequest, useAction } from "@/hooks/use-request";
 import { useRealtimeEvents } from "@/hooks/use-realtime-events";
 import {
@@ -117,7 +118,7 @@ function Inbox({ team, to }: { team: Team; to: number }) {
                   follow(false);
                 }}
               >
-                <Monogram name={other(c).name} />
+                <Avatar kind="team" id={other(c).id} name={other(c).name} />
                 <span className="grow">
                   <b>{other(c).name}</b>
                   <small>{c.latestMessage?.body ?? "No messages yet"}</small>
@@ -237,6 +238,15 @@ function Thread({
           feed.data.messages.map((m) => (
             <article data-mine={team.id === m.senderTeamId} key={m.id}>
               <div className="inline">
+                {m.senderAccountId && (
+                  <Avatar
+                    kind="player"
+                    id={m.senderAccountId}
+                    name={m.senderDisplayName ?? ""}
+                    size={24}
+                    fallback={null}
+                  />
+                )}
                 <b>{m.senderDisplayName || m.senderTeamName || "Axiom"}</b>
                 <small>
                   {m.senderTeamName} · {day(m.createdAt)} · {time(m.createdAt)}

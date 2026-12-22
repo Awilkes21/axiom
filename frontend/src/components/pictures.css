@@ -1,0 +1,74 @@
+.avatar {
+  display: block;
+  flex: none;
+  object-fit: cover;
+  border-radius: 3px;
+  background: var(--raised);
+}
+.avatar.player,
+.picture-editor.player .monogram,
+.picture-crop.player {
+  border-radius: 50%;
+}
+b > .avatar {
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 7px;
+}
+.profile-link {
+  overflow: hidden;
+}
+.picture-editor {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.picture-editor .monogram {
+  width: 68px;
+  height: 68px;
+  font-size: 22px;
+}
+.picture-editor .inline {
+  margin-top: 6px;
+}
+.picture-editor button {
+  min-height: 32px;
+}
+.picture-crop {
+  width: min(100%, 312px, 43dvh);
+  height: auto;
+  display: block;
+  margin: 0 auto;
+  background: var(--raised);
+  cursor: grab;
+  touch-action: none;
+  border-radius: 3px;
+}
+.picture-crop:active {
+  cursor: grabbing;
+}
+.picture-controls label {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  align-items: center;
+  font: 13px var(--mono);
+}
+.picture-controls input[type="range"] {
+  accent-color: var(--accent);
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+  height: 32px;
+  cursor: pointer;
+}
+.picture-controls .inline {
+  justify-content: space-between;
+}
+.picture-controls .muted {
+  font-size: 13px;
+}
+.picture-editor input[hidden] {
+  display: none;
+}

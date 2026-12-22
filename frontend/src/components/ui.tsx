@@ -61,7 +61,7 @@ export function Title({
   children,
   hint,
 }: {
-  title: string;
+  title: ReactNode;
   children?: ReactNode;
   hint?: ReactNode;
 }) {

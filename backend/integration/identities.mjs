@@ -84,11 +84,16 @@ test("Discord requests identify only, verifies the code and reads the authentica
     }
     assert.equal(url, "https://discord.com/api/v10/users/@me");
     assert.equal(opts.headers.Authorization, "Bearer fixture");
-    return Response.json({ id: "123456789012345678", username: "Handle" });
+    return Response.json({
+      id: "123456789012345678",
+      username: "Handle",
+      avatar: "a".repeat(32),
+    });
   });
   assert.deepEqual(await adapter.finish(flow, new URLSearchParams({ code: "sample" })), {
     subject: "123456789012345678",
     label: "Handle",
+    picture: "a".repeat(32),
   });
 });
 

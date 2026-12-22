@@ -1,3 +1,4 @@
+import { googlePicture } from "./picture-image.js";
 import { OAuth2Client } from "google-auth-library";
 import { validEmail } from "./auth.service.js";
 import { readCookie, cookieOptions } from "./sessions.js";
@@ -61,6 +62,10 @@ export async function verifyGoogle(req, purpose) {
     [claims.nonce, browser, purpose],
   );
   return used.rowCount === 1
-    ? { subject: claims.sub, email: claims.email.trim().toLowerCase() }
+    ? {
+        subject: claims.sub,
+        email: claims.email.trim().toLowerCase(),
+        picture: googlePicture(claims.picture),
+      }
     : null;
 }

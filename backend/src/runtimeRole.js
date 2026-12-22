@@ -16,12 +16,13 @@ export async function grantRuntimeAccess(client, password) {
     GRANT USAGE ON SCHEMA public TO axiom_app;
     GRANT SELECT ON titles, title_formats, scrim_participants, opponent_reviews TO axiom_app;
     GRANT SELECT, INSERT, UPDATE, DELETE ON
-      accounts, auth_sessions, teams, team_memberships, team_invitations, team_availability,
+      accounts, auth_sessions, pictures, teams, team_memberships, team_invitations, team_availability,
       weekly_availability, team_profiles, practice_partners, scrims, scrim_guests,
       scrim_posts, scrim_applications, application_terms, practice_offers, conversations,
       conversation_messages, discord_connections, discord_jobs, scrim_reviews, scrim_reports
       TO axiom_app;
     GRANT SELECT, INSERT, DELETE ON google_challenges, account_identities, identity_attempts, identity_enrollments TO axiom_app;
+    GRANT UPDATE (picture_source) ON account_identities TO axiom_app;
     GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO axiom_app;
   `);
 }

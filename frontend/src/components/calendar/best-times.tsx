@@ -1,4 +1,5 @@
 "use client";
+import { Avatar } from "@/components/pictures";
 import { BlockLength } from "./block-length";
 import { useState } from "react";
 import Link from "next/link";
@@ -6,7 +7,7 @@ import { ArrowRight, ChevronRight } from "lucide-react";
 import { useClock } from "@/components/layout/local-clock";
 import { useWorkspace } from "@/components/layout/page-shell";
 import { Apply } from "./apply";
-import { Modal, Empty, Loading, Monogram, Problem } from "@/components/ui";
+import { Modal, Empty, Loading, Problem } from "@/components/ui";
 import { useRequest } from "@/hooks/use-request";
 import { useRealtimeEvents } from "@/hooks/use-realtime-events";
 import { listMyScrimApplications, listScrimPosts } from "@/lib/api/endpoints";
@@ -292,7 +293,7 @@ function Opponents({
             className="inline grow"
             href={market + "&date=" + localDate(w.start) + "&postId=" + p.id}
           >
-            <Monogram name={p.hostTeamName} />
+            <Avatar kind="team" id={p.hostTeamId} name={p.hostTeamName} />
             <b className="grow">{p.hostTeamName}</b>
             {!refresh && <ChevronRight />}
           </Link>

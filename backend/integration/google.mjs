@@ -44,6 +44,7 @@ test("Google sign-in binds verified subjects, one-time browser challenges and ex
         sub: id,
         email_verified: true,
         name: "Private name",
+        picture: "https://lh3.googleusercontent.com/a/test=s96-c",
         nonce: response.body.nonce,
         ...override,
       },
@@ -106,6 +107,8 @@ test("Google sign-in binds verified subjects, one-time browser challenges and ex
     await submit(attempt).expect(401);
     const profile = await api.get("/profile").set("Cookie", first).expect(200);
     assert.equal(profile.body.user.googleLinked, true);
+    assert.equal(profile.body.user.identities[0].hasPicture, true);
+    assert.ok(!JSON.stringify(profile.body).includes("googleusercontent.com"));
     assert.equal(profile.body.user.hasPassword, false);
     assert.equal(profile.body.user.googleEnabled, true);
     const renamed = await submit(

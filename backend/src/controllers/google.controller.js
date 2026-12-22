@@ -1,4 +1,4 @@
-import { linkedAccount } from "../services/identity.service.js";
+import { linkedAccount, rememberPicture } from "../services/identity.service.js";
 import { randomUUID } from "node:crypto";
 import { browserId, browserCookie, verifyGoogle } from "../services/google.service.js";
 import { clearSession, cookieOptions, respondWithSession } from "../services/sessions.js";
@@ -54,6 +54,7 @@ export async function googleSignIn(req, res) {
         message:
           "This email already has an Axiom account. Sign in with your password, then connect Google in Profile.",
       });
+    await rememberPicture(db, account.id, "google", identity.subject, identity.picture);
     return await respondWithSession(req, res, toUserDto(account), null, status, {
       provider: "google",
       subject: identity.subject,
@@ -84,6 +85,14 @@ export async function changeGoogleLink(req, res) {
           ? "Choose the Google account with the same email as your Axiom profile."
           : "Google is already disconnected.",
       });
+    if (linking)
+      await rememberPicture(
+        req.app.locals.pool,
+        req.auth.accountId,
+        "google",
+        identity.subject,
+        identity.picture,
+      );
     clearSession(res);
     return res.json({ linked: linking });
   } catch (error) {

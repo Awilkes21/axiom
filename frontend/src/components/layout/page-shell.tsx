@@ -9,6 +9,7 @@ import { useRealtimeEvents } from "@/hooks/use-realtime-events";
 import { useRequest } from "@/hooks/use-request";
 import type { Game, Team, User } from "@/types/domain";
 import { PublicShell } from "./public-shell";
+import { Pictures, Avatar } from "../pictures";
 import { GameIcon, gameOptionStyle } from "../game-icon";
 import { LocalClock } from "./local-clock";
 import { Brand, Loading, Problem } from "@/components/ui";
@@ -111,90 +112,110 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
   }
   return (
     <Context.Provider value={{ teams, team, games, user, game, refresh, notify: tell, remember }}>
-      <a href="#content" className="skip">
-        Skip to content
-      </a>
-      <header className="mast">
-        <div className="shell">
-          <Brand href="/dashboard" />
-          <nav aria-label="Primary">
-            {links.map(([href, label]) => {
-              const current =
-                path === href ||
-                (href === "/dashboard" && path === "/scrims") ||
-                (href === "/teams" && path.startsWith("/teams/")) ||
-                (href === "/games" && path.startsWith("/games/"));
-              return (
-                <Link key={href} aria-current={current ? "page" : undefined} href={href}>
-                  {label}
-                </Link>
-              );
-            })}
-          </nav>
-          <div className="account">
-            {teams.length > 0 && (
-              <label className="switch">
-                {team && <GameIcon game={games.find((g) => g.id === team.titleId)} />}
-                <span className="team-name">{team?.name ?? "Choose team"}</span>
-                <ChevronDown />
-                <select
-                  aria-label="Active team"
-                  value={team?.id ?? ""}
-                  onChange={(e) => switchTeam(+e.target.value)}
-                >
-                  {!team && (
-                    <option value="" disabled>
-                      Choose team
-                    </option>
+      <Pictures key={user?.id}>
+        <a href="#content" className="skip">
+          Skip to content
+        </a>
+        <header className="mast">
+          <div className="shell">
+            <Brand href="/dashboard" />
+            <nav aria-label="Primary">
+              {links.map(([href, label]) => {
+                const current =
+                  path === href ||
+                  (href === "/dashboard" && path === "/scrims") ||
+                  (href === "/teams" && path.startsWith("/teams/")) ||
+                  (href === "/games" && path.startsWith("/games/"));
+                return (
+                  <Link key={href} aria-current={current ? "page" : undefined} href={href}>
+                    {label}
+                  </Link>
+                );
+              })}
+            </nav>
+            <div className="account">
+              {teams.length > 0 && (
+                <label className="switch">
+                  {team && (
+                    <Avatar
+                      kind="team"
+                      id={team.id}
+                      name={team.name}
+                      size={24}
+                      fallback={<GameIcon game={games.find((g) => g.id === team.titleId)} />}
+                    />
                   )}
-                  {teams.map((t) => {
-                    const title = games.find((g) => g.id === t.titleId);
-                    return (
-                      <option key={t.id} value={t.id} style={gameOptionStyle(title)}>
-                        {t.name} · {title?.name}
+                  <span className="team-name">{team?.name ?? "Choose team"}</span>
+                  <ChevronDown />
+                  <select
+                    aria-label="Active team"
+                    value={team?.id ?? ""}
+                    onChange={(e) => switchTeam(+e.target.value)}
+                  >
+                    {!team && (
+                      <option value="" disabled>
+                        Choose team
                       </option>
-                    );
-                  })}
-                </select>
-              </label>
-            )}
-            <Link
-              className="profile-link"
-              aria-label={"Profile " + (user?.displayName?.slice(0, 2).toUpperCase() ?? "")}
-              title={user?.displayName || "Profile"}
-              href="/profile"
-            >
-              {user?.displayName?.slice(0, 2).toUpperCase() || <UserRound />}
-            </Link>
+                    )}
+                    {teams.map((t) => {
+                      const title = games.find((g) => g.id === t.titleId);
+                      return (
+                        <option key={t.id} value={t.id} style={gameOptionStyle(title)}>
+                          {t.name} · {title?.name}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+              )}
+              <Link
+                className="profile-link"
+                aria-label={"Profile " + (user?.displayName?.slice(0, 2).toUpperCase() ?? "")}
+                title={user?.displayName || "Profile"}
+                href="/profile"
+              >
+                {user ? (
+                  <Avatar
+                    kind="player"
+                    id={user.id}
+                    name={user.displayName ?? ""}
+                    size={34}
+                    fallback={user.displayName?.slice(0, 2).toUpperCase() || <UserRound />}
+                  />
+                ) : (
+                  <UserRound />
+                )}
+              </Link>
+            </div>
+            <Realtime notify={tell} />
           </div>
-          <Realtime notify={tell} />
-        </div>
-      </header>
-      <main className="shell" id="content">
-        {error ? (
-          <Problem
-            text={error}
-            retry={() => {
-              refresh();
-              catalog.refresh();
-            }}
-          />
-        ) : loading ? (
-          <Loading />
-        ) : (
-          <LocalClock key={user?.id} accountId={user?.id}>
-            {children}
-          </LocalClock>
+        </header>
+        <main className="shell" id="content">
+          {error ? (
+            <Problem
+              text={error}
+              retry={() => {
+                refresh();
+                catalog.refresh();
+              }}
+            />
+          ) : loading ? (
+            <Loading />
+          ) : (
+            <LocalClock key={user?.id} accountId={user?.id}>
+              {children}
+            </LocalClock>
+          )}
+        </main>
+        {notice && (
+          <div className="toast" role="status">
+            {notice}
+            <button className="icon" aria-label="Dismiss" onClick={() => tell("")}>
+              <X />
+            </button>
+          </div>
         )}
-      </main>
-      {notice && (
-        <div className="toast" role="status">
-          {notice}
-          <button className="icon" aria-label="Dismiss" onClick={() => tell("")}>
-            <X />
-          </button>
-        </div>
-      )}
+      </Pictures>
     </Context.Provider>
   );
 }

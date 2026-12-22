@@ -1,9 +1,10 @@
 "use client";
+import { Avatar } from "@/components/pictures";
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Star } from "lucide-react";
 import { useClock } from "@/components/layout/local-clock";
-import { Empty, Monogram } from "@/components/ui";
+import { Empty } from "@/components/ui";
 import { Favorite, ProfileFacts } from "./competition";
 import { day } from "@/lib/schedule";
 import { endTime } from "@/lib/practice";
@@ -146,7 +147,7 @@ function PartnerDetail({ team, club, manager, refresh, invite }: Props & { club:
   return (
     <aside className="panel stack" id="request">
       <div className="inline">
-        <Monogram name={club.name} />
+        <Avatar kind="team" id={club.id} name={club.name} />
         <h2 className="grow">{club.name}</h2>
         {manager && <Favorite team={team} other={club} refresh={refresh} />}
       </div>

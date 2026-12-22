@@ -17,7 +17,7 @@ export async function getProfileHandler(req, res) {
     const result = await db.query(
       `SELECT id, email, display_name, bio, timezone, discord_handle,
          google_subject IS NOT NULL AS google_linked, password_hash IS NOT NULL AS has_password,
-         (SELECT json_agg(json_build_object('provider',provider,'label',label,'connectedAt',connected_at)
+         (SELECT json_agg(json_build_object('provider',provider,'label',label,'connectedAt',connected_at,'hasPicture',picture_source IS NOT NULL)
            ORDER BY connected_at) FROM account_identities WHERE account_id=accounts.id) AS identities
        FROM accounts
        WHERE id = $1`,

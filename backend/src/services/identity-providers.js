@@ -1,3 +1,4 @@
+import { discordPicture } from "./picture-image.js";
 import { createHash, randomBytes } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
@@ -92,7 +93,9 @@ function oauth(provider, clientId, secret, callback) {
         });
         const user = await response.json();
         if (!/^\d{15,22}$/.test(user.id) || user.bot) throw Error("Expected a Discord user");
-        return identity(user.id, user.username);
+        const account = identity(user.id, user.username);
+        if (discordPicture(user.id, user.avatar)) account.picture = user.avatar;
+        return account;
       }
       const { payload } = await jwtVerify(tokens.id_token, keys, {
         issuer,

@@ -7,7 +7,12 @@ export const providerNames: Record<string, string> = {
   riot: "Riot Games",
   battlenet: "Battle.net",
 };
-export type Identity = { provider: string; label: string | null; connectedAt: string };
+export type Identity = {
+  hasPicture?: boolean;
+  provider: string;
+  label: string | null;
+  connectedAt: string;
+};
 export type Enrollment = { provider: string; reference: string };
 export function getProviders() {
   return apiFetch<{

@@ -1,4 +1,5 @@
 "use client";
+import { Avatar } from "@/components/pictures";
 import Link from "next/link";
 import { GameIcon } from "@/components/game-icon";
 import { useState } from "react";
@@ -26,7 +27,12 @@ export function TeamList({ game }: { game?: Game }) {
             return (
               <div className="row team-row" key={t.id}>
                 <Link className="inline grow" href={"/teams/" + t.id}>
-                  {game ? <Monogram name={t.name} /> : <GameIcon game={teamGame} />}
+                  <Avatar
+                    kind="team"
+                    id={t.id}
+                    name={t.name}
+                    fallback={game ? <Monogram name={t.name} /> : <GameIcon game={teamGame} />}
+                  />
                   <div className="grow">
                     <h3>{t.name}</h3>
                     <small>

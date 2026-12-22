@@ -1,3 +1,5 @@
+import pictureRoutes from "./routes/picture.routes.js";
+import { postgresPictures } from "./services/picture-store.js";
 import { randomBytes } from "node:crypto";
 import { configuredProviders } from "./services/identity-providers.js";
 import { googleProvider } from "./services/google.service.js";
@@ -35,6 +37,7 @@ if (process.env.NODE_ENV === "production") {
 const app = express();
 
 app.locals.pool = pool;
+app.locals.pictures = postgresPictures;
 app.locals.frontendOrigin = FRONTEND_ORIGIN;
 app.locals.providers = configuredProviders(FRONTEND_ORIGIN);
 app.locals.google = googleProvider(process.env.GOOGLE_CLIENT_ID?.trim());
@@ -57,6 +60,7 @@ app.use(express.json());
 app.use(systemRoutes);
 app.use(authRoutes);
 app.use(profileRoutes);
+app.use(pictureRoutes);
 app.use(teamsRoutes);
 app.use(discordRoutes);
 app.use(scrimsRoutes);

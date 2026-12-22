@@ -27,6 +27,13 @@ export default function Privacy() {
                 provide an email address or account label.
               </p>
               <p>
+                <strong>Pictures.</strong> We keep resized copies of profile pictures and team
+                logos. Google and Discord may supply a private photo reference at sign-in. We
+                fetch a preview only when you ask and publish a copy when you save it.
+                Disconnecting removes the reference. To remove a saved picture, use Profile or
+                Team settings.
+              </p>
+              <p>
                 <strong>Team activity.</strong> We store rosters, roles, availability, team
                 settings, invitations, scrim openings, applications, offers, bookings, messages,
                 reviews and reports. Team managers may supply competitive details such as level,
@@ -72,6 +79,12 @@ export default function Privacy() {
                 and rosters omit email addresses. Team sharing settings control whether opponents
                 see shared practice windows and recent scrims. Opponents see overlapping
                 availability without each player’s answers.
+              </p>
+              <p>
+                <strong>Pictures</strong> are visible to people who can see your roster or read
+                your messages. Team logos are also visible to teams that share a conversation or
+                scrim with you. Anyone signed in can see public roster pictures and the logos of
+                teams advertising upcoming open scrims.
               </p>
               <p>
                 <strong>Reviews and reports</strong> have different audiences. Team managers can

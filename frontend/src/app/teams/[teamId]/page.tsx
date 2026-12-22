@@ -1,4 +1,6 @@
 "use client";
+import { PictureEditor } from "@/components/picture-editor";
+import { Avatar } from "@/components/pictures";
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -23,7 +25,7 @@ import {
   leaveTeam,
   removeTeamMember,
 } from "@/lib/api/endpoints";
-import { Title, Modal, Problem, Loading, Empty, Monogram, Status } from "@/components/ui";
+import { Title, Modal, Problem, Loading, Empty, Status } from "@/components/ui";
 import type { AccountSearchResult, TeamDetails, TeamMember, Team } from "@/types/domain";
 
 export default function TeamPage() {
@@ -78,7 +80,12 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
   return (
     <>
       <Title
-        title={team.name}
+        title={
+          <span className="inline">
+            <Avatar kind="team" id={team.id} name={team.name} size={44} fallback={null} />
+            {team.name}
+          </span>
+        }
         hint={
           <>
             <Link href="/teams">Teams</Link> / {games.find((g) => g.id === team.titleId)?.name} /{" "}
@@ -130,7 +137,7 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
           <div className="rows">
             {members.map((p) => (
               <div className="row" key={p.accountId}>
-                <Monogram name={playerName(p)} />
+                <Avatar kind="player" id={p.accountId} name={playerName(p)} />
                 <div className="grow">
                   <b>{playerName(p)}</b>
                   {me === p && <small> · You</small>}
@@ -265,6 +272,7 @@ function Settings({ team, close, done }: { team: Team } & EditorProps) {
               );
             }}
           >
+            <PictureEditor kind="team" id={team.id} name={team.name} />
             <label>
               Team name
               <input
@@ -340,7 +348,9 @@ function Member({
           <h3>{playerName(person)}</h3>
         ) : selected ? (
           <div className="between">
-            <b>{selected.displayName || "Player"} #{selected.id}</b>
+            <b>
+              {selected.displayName || "Player"} #{selected.id}
+            </b>
             <button className="link" type="button" onClick={() => pick(undefined)}>
               Change
             </button>

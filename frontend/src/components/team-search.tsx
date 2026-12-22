@@ -1,4 +1,5 @@
 "use client";
+import { Avatar } from "@/components/pictures";
 import type { Team } from "@/types/domain";
 import { useState } from "react";
 import { searchPublicTeams } from "@/lib/api/endpoints";
@@ -51,7 +52,12 @@ export function TeamSearch({
         const teamGame = games.find((g) => g.id === t.titleId);
         return (
           <button className="result" key={t.id} type="button" onClick={() => select(t)}>
-            {title ? <Monogram name={t.name} /> : <GameIcon game={teamGame} />}
+            <Avatar
+              kind="team"
+              id={t.id}
+              name={t.name}
+              fallback={title ? <Monogram name={t.name} /> : <GameIcon game={teamGame} />}
+            />
             <b className="grow">{t.name}</b>
             <small>{teamGame?.name}</small>
             <ArrowRight />

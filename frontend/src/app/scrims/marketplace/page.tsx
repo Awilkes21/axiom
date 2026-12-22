@@ -1,10 +1,11 @@
 "use client";
+import { Avatar } from "@/components/pictures";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Star, Plus, MessageSquare, ChevronRight } from "lucide-react";
 import { useWorkspace } from "@/components/layout/page-shell";
-import { Loading, Problem, Empty, Title, Status, Monogram } from "@/components/ui";
+import { Loading, Problem, Empty, Title, Status } from "@/components/ui";
 import { Apply } from "@/components/calendar/apply";
 import { ScrimForm } from "@/components/calendar/scrim-form";
 import { useAction, useRequest } from "@/hooks/use-request";
@@ -503,7 +504,16 @@ function Market({ team }: { team?: Team }) {
                     <small>{day(p.startsAt)}</small>
                   </span>
                   <span>
-                    <b>{p.hostTeamName}</b>
+                    <b>
+                      <Avatar
+                        kind="team"
+                        id={p.hostTeamId}
+                        name={p.hostTeamName}
+                        size={20}
+                        fallback={null}
+                      />
+                      {p.hostTeamName}
+                    </b>
                     {club?.favorite && <Star className="accent" fill="currentColor" />}
                     <small>
                       {applied(p)?.status ?? p.format.name} ·{" "}
@@ -541,7 +551,7 @@ function Market({ team }: { team?: Team }) {
             </div>
             <aside id="request" className="panel stack" key={selected.id}>
               <div className="inline">
-                <Monogram name={selected.hostTeamName} />
+                <Avatar kind="team" id={selected.hostTeamId} name={selected.hostTeamName} />
                 <h2 className="grow">
                   {club ? (
                     <Link href={"/teams/" + club.id}>{selected.hostTeamName}</Link>

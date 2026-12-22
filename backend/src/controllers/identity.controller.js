@@ -6,6 +6,7 @@ import {
   enrollmentId,
   enrollmentRef,
   linkedAccount,
+  rememberPicture,
   confirmOwner,
   uuid,
 } from "../services/identity.service.js";
@@ -122,15 +123,15 @@ export async function callback(req, res) {
       const signed = jwt.verify(readSession(req), jwtSecret, { algorithms: ["HS256"] });
       if (signed.jti !== flow.link_session) return go("expired");
     }
-    const { subject, label } = await adapter.finish(flow, params);
+    const { subject, label, picture } = await adapter.finish(flow, params);
     if (flow.link_session) {
       // Lock the originating session through the insert. A logout, password
       // change or different account in another tab invalidates this action.
       const result = await pool.query(
-        `INSERT INTO account_identities(account_id,provider,subject,label)
-         SELECT account_id,$2,$3,$4 FROM auth_sessions WHERE id=$1 AND expires_at>now() FOR UPDATE
+        `INSERT INTO account_identities(account_id,provider,subject,label,picture_source)
+         SELECT account_id,$2,$3,$4,$5 FROM auth_sessions WHERE id=$1 AND expires_at>now() FOR UPDATE
          RETURNING account_id`,
-        [flow.link_session, name, subject, label],
+        [flow.link_session, name, subject, label, picture],
       );
       if (!result.rowCount) return go("expired");
       clearSession(res);
@@ -140,12 +141,13 @@ export async function callback(req, res) {
     if (!account) {
       const id = randomUUID();
       await pool.query(
-        "INSERT INTO identity_enrollments(id,provider,subject,label) VALUES($1,$2,$3,$4)",
-        [id, name, subject, label],
+        "INSERT INTO identity_enrollments(id,provider,subject,label,picture_source) VALUES($1,$2,$3,$4,$5)",
+        [id, name, subject, label, picture],
       );
       res.cookie(enrollmentCookie, id, temporary);
       return go("enroll", "/signup");
     }
+    if (name === "discord") await rememberPicture(pool, account.id, name, subject, picture);
     const token = await issueSession(req.app.locals, account.id, null, {
       provider: name,
       subject,

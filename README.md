@@ -90,13 +90,25 @@ docker compose run --rm --build backend npm run migrate
 docker compose up -d --build --renew-anon-volumes backend frontend nginx
 ```
 
-Check **Continue with Google** on both sign-in and registration. A first sign-in creates an account with no public display name. Players can choose one in Profile. Google supplies identity only. Axiom issues its own session, retains the Google subject identifier and account email, and discards the credential. [Google’s ID-token verification guidance](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) explains why identity follows the subject identifier even if the email changes.
+Check **Continue with Google** on both sign-in and registration. A first sign-in creates an account with no public display name. Players can choose one in Profile. Axiom issues its own session, retains the Google subject identifier, account email and any supported photo reference, and discards the credential. [Google’s ID-token verification guidance](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) explains why identity follows the subject identifier even if the email changes.
 
 - **Existing player** — Sign in with the Axiom password, open **Profile → Connected accounts → Connect Google**, enter the current password and choose the Google account with the same email. Matching emails alone never merge accounts.
 - **Google-only player** — Use **Profile → Add a password** and confirm with the connected Google account before changing email or disconnecting Google. API account deletion also accepts a fresh Google confirmation for Google-only accounts.
 - **Disconnect** — Use **Profile → Connected accounts → Disconnect Google** and confirm the Axiom password. Connecting, disconnecting and changing credentials end current sessions on every device.
 
 Before disabling Google sign-in or changing provider settings, ensure Google-only players have an alternative way to sign in. CI verifies signed fixtures with a local test certificate. Check the actual popup and origin registration on staging with a Google test user.
+
+## Player pictures and team logos
+
+Players use **Profile**. Admins and managers use **Team settings → General**. The browser accepts JPEG, PNG and WebP files up to 8 MB and 32 megapixels. A linked Google or Discord sign-in can provide a private photo reference. Existing users may need to sign in again to refresh it. Importing requests a preview. Only saving the crop publishes a copy. Unlinking clears the reference and leaves the saved picture in place.
+
+Run the usual migrations before starting the new API. No additional service, volume, credentials or AWS account is required. The browser sends a cropped square. The API limits uploads to 1 MiB and 16 megapixels, decodes and re-encodes the image, and stores one 72 px thumbnail and one 320 px portrait in WebP. The original is discarded. PostgreSQL stores at most 288 KiB of encoded data per owner. Existing database backups include the pictures. Replacement rotates the version and deletion of an owner cascades to their picture.
+
+The authenticated client batches version lookups for up to 100 owners. Image requests use the session cookie, so keep the frontend and API on the same site, preferably behind the existing `/api` proxy. Both lookup and retrieval check the viewer’s access, including for cached versions. The upload limit and concurrent processing cap are per API process. Monitor database size, backup time and image read traffic as usage grows.
+
+### Moving to object storage later
+
+The API uses `app.locals.pictures` with `lookup`, `read`, `replace` and `remove` in `backend/src/services/picture-store.js`. To adopt S3, keep the PostgreSQL owner, version and permission checks. Add a storage location to the schema, allow migrated byte columns to be null, and implement the adapter with private objects keyed by version and size. Upload both sizes before switching the active version. Backfill and verify old rows with a database read fallback, include objects in backup and restore checks, then retire the byte columns. Queue obsolete versions for cleanup on replacement, removal and cascading deletes. The client keeps the same authenticated URLs.
 
 ## Discord notifications
 

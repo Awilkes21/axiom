@@ -396,6 +396,7 @@
     font-size: 16px;
     gap: 10px;
   }
+  .fixtures .avatar,
   .fixtures .monogram {
     display: none;
   }

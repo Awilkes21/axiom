@@ -8,6 +8,13 @@ export const enrollmentCookie = (cookieOptions.secure ? "__Host-" : "") + "axiom
 export const uuid = (value) =>
   typeof value === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 
+export async function rememberPicture(db, accountId, provider, subject, picture) {
+  await db.query(
+    "UPDATE account_identities SET picture_source=$4 WHERE account_id=$1 AND provider=$2 AND subject=$3 AND picture_source IS DISTINCT FROM $4",
+    [accountId, provider, subject, picture ?? null],
+  );
+}
+
 export async function linkedAccount(db, provider, subject) {
   const { rows } = await db.query(
     `SELECT a.id,a.email,a.display_name,a.bio,a.timezone,a.discord_handle
@@ -49,14 +56,14 @@ export async function enroll(req, res, { email, hash, name, accountId }) {
     return null;
   const db = req.app.locals.pool;
   const proof = `DELETE FROM identity_enrollments WHERE id=$1 AND provider=$2 AND expires_at>now()
-    RETURNING provider,subject,label`;
+    RETURNING provider,subject,label,picture_source`;
   const owner = accountId
     ? `SELECT * FROM accounts WHERE id=$3 AND password_hash=$4 FOR UPDATE`
     : `INSERT INTO accounts(email,password_hash,display_name) SELECT $3,$4,$5 FROM proof RETURNING *`;
   const { rows } = await db.query(
     `WITH proof AS (${proof}), owner AS (${owner}), linked AS (
-        INSERT INTO account_identities(account_id,provider,subject,label)
-        SELECT owner.id,proof.provider,proof.subject,proof.label FROM owner CROSS JOIN proof RETURNING account_id
+        INSERT INTO account_identities(account_id,provider,subject,label,picture_source)
+        SELECT owner.id,proof.provider,proof.subject,proof.label,proof.picture_source FROM owner CROSS JOIN proof RETURNING account_id
      ) SELECT owner.id,email,display_name,bio,timezone,discord_handle FROM owner JOIN linked ON linked.account_id=owner.id`,
     accountId ? [id, provider, accountId, hash] : [id, provider, email, hash, name],
   );

@@ -45,6 +45,19 @@ export default function Support() {
                 </p>
               </details>
               <details>
+                <summary>How do I change my picture or team logo?</summary>
+                <p>
+                  Open <Link href="/profile">Profile</Link> for your picture. Team admins and
+                  managers can change the logo in <strong>Team settings → General</strong>. Upload
+                  a JPEG, PNG or WebP up to 8 MB. Drag to reposition, adjust the zoom and save.
+                  Use <strong>Remove</strong> to clear a saved picture.
+                </p>
+                <p>
+                  To import your own Google or Discord photo, sign in again with the connected
+                  account. If it supplies a photo, you can preview it in Profile before saving.
+                </p>
+              </details>
+              <details>
                 <summary>How do I update my email or password?</summary>
                 <p>
                   Open <Link href="/profile">Profile</Link>, change the relevant field and confirm
