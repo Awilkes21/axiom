@@ -98,6 +98,14 @@ Check **Continue with Google** on both sign-in and registration. A first sign-in
 
 Before disabling Google sign-in or changing provider settings, ensure Google-only players have an alternative way to sign in. CI verifies signed fixtures with a local test certificate. Check the actual popup and origin registration on staging with a Google test user.
 
+## Recruitment and player discovery
+
+**Teams → Find a team** lists openings posted by admins and managers of public teams. Each team has one editable opening. Players can apply with a private message even without publishing a profile. Closing an opening or making the team private ends pending applications. Invitations already sent remain separate.
+
+**Teams → Find players** shows players looking for a team. Each player can publish a separate profile per game. Unchecking **List me in Find players** takes that profile off the board while keeping it visible to signed-in users via a profile link. Remove the profile to unpublish it. Roles and competitive levels accept free text, with position suggestions from the game catalog. The schedule is a written preference with a time zone. It never imports private availability.
+
+**Teams → Applications** tracks outgoing applications and shows managers an inbox per team. A manager can decline a request or invite someone as a player, substitute or coach. The player joins only by accepting the existing roster invitation. The opt-in demo seed adds profiles, openings and a pending Daybreak application once.
+
 ## Player pictures and team logos
 
 Players use **Profile**. Admins and managers use **Team settings → General**. The browser accepts JPEG, PNG and WebP files up to 8 MB and 32 megapixels. A linked Google or Discord sign-in can provide a private photo reference. Existing users may need to sign in again to refresh it. Importing requests a preview. Only saving the crop publishes a copy. Unlinking clears the reference and leaves the saved picture in place.

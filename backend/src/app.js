@@ -1,3 +1,4 @@
+import recruitmentRoutes from "./routes/recruitment.routes.js";
 import pictureRoutes from "./routes/picture.routes.js";
 import { postgresPictures } from "./services/picture-store.js";
 import { randomBytes } from "node:crypto";
@@ -61,6 +62,7 @@ app.use(systemRoutes);
 app.use(authRoutes);
 app.use(profileRoutes);
 app.use(pictureRoutes);
+app.use(recruitmentRoutes);
 app.use(teamsRoutes);
 app.use(discordRoutes);
 app.use(scrimsRoutes);

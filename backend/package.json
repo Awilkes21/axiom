@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "test:practice": "node --test integration/practice.mjs integration/booking-race.mjs integration/discord.mjs integration/feedback.mjs integration/migrations.mjs integration/security.mjs integration/google.mjs integration/identities.mjs integration/pictures.mjs",
+    "test:practice": "node --test integration/practice.mjs integration/booking-race.mjs integration/discord.mjs integration/feedback.mjs integration/migrations.mjs integration/security.mjs integration/google.mjs integration/identities.mjs integration/pictures.mjs integration/recruitment.mjs",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules NODE_NO_WARNINGS=1 jest --runInBand",
     "migrate": "node src/runMigrations.js",
     "seed": "node src/runSeeds.js",

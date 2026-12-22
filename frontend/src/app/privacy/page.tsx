@@ -81,6 +81,17 @@ export default function Privacy() {
                 availability without each player’s answers.
               </p>
               <p>
+                <strong>Recruitment.</strong> Anyone signed in can view published player profiles,
+                including display names, pictures and the game details you enter. Turning off List
+                me in Find players removes the profile from search. Remove each game profile to
+                unpublish it. Public teams can advertise roster openings.
+              </p>
+              <p>
+                We store applications and their outcomes. Only the applicant and the team’s
+                current admins and managers can read the application message. Withdrawing a
+                pending application removes it from the team’s inbox and keeps it in your history.
+              </p>
+              <p>
                 <strong>Pictures</strong> are visible to people who can see your roster or read
                 your messages. Team logos are also visible to teams that share a conversation or
                 scrim with you. Anyone signed in can see public roster pictures and the logos of

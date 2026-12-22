@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { seedFeedback } from "./feedback.js";
+import { seedRecruitment } from "./recruitment.js";
 import bcrypt from "bcryptjs";
 import pg from "pg";
 import { games, people, roster } from "./clubs.js";
@@ -432,6 +433,7 @@ async function seed(db) {
       );
     }
     await seedFeedback(db);
+    await seedRecruitment(db);
     await db.query("COMMIT");
     console.log(
       "Added " +

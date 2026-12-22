@@ -77,10 +77,26 @@ export default function Support() {
               <details>
                 <summary>How do I join or create a team?</summary>
                 <p>
-                  Ask a manager to invite your Axiom display name or exact email address. Accept
-                  the invitation in <Link href="/teams">Teams</Link>. To start your own roster,
-                  open <Link href="/games">Games</Link>, pick a title and select{" "}
+                  Browse <Link href="/teams?view=openings">Find a team</Link> and send an
+                  application, or ask a manager for a direct invitation. Accept the invitation in{" "}
+                  <Link href="/teams">Teams</Link>. To start your own roster, open{" "}
+                  <Link href="/games">Games</Link>, pick a title and select{" "}
                   <strong>Create team</strong>.
+                </p>
+              </details>
+              <details>
+                <summary>How do I find players or manage applications?</summary>
+                <p>
+                  Browse <Link href="/teams?view=players">Find players</Link> for published
+                  profiles. Players can publish one profile per game. Turn on{" "}
+                  <strong>List me in Find players</strong> to appear in search. A profile is
+                  optional when applying.
+                </p>
+                <p>
+                  Admins and managers can post one opening per public team. In{" "}
+                  <Link href="/teams?view=applications">Applications</Link>, choose a team to
+                  review requests or My applications to check your own. Closing an opening ends
+                  pending requests. Invitations already sent remain available in Teams.
                 </p>
               </details>
               <details>

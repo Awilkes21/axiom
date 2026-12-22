@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 // Both discovery and retrieval enforce visibility. Knowing a version is not authorization.
 const visible = `(
   p.account_id = $1
+  OR EXISTS (SELECT FROM recruitment_listings l WHERE l.account_id=p.account_id)
   OR EXISTS (
     SELECT FROM team_memberships owner JOIN teams t ON t.id=owner.team_id
     WHERE owner.account_id=p.account_id AND

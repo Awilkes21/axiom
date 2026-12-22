@@ -183,6 +183,13 @@ function Settings({ user }: { user: User }) {
           )}
         </form>
         <aside className="panel stack">
+          <div className="stack rule">
+            <h3>Player profile</h3>
+            <p className="muted">Publish your experience and preferred roles for each game.</p>
+            <Link className="link" href="/teams?view=players">
+              Manage player profiles
+            </Link>
+          </div>
           <ConnectedAccounts user={user} dirty={dirty} leave={leave} />
           <div>
             <h3>Local time</h3>

@@ -39,6 +39,7 @@ export type Game = {
 };
 
 export type TeamMember = {
+  hasProfile?:boolean;
   accountId: number;
   teamId: number;
   displayName?: string | null;

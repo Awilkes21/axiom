@@ -124,7 +124,8 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
                 const current =
                   path === href ||
                   (href === "/dashboard" && path === "/scrims") ||
-                  (href === "/teams" && path.startsWith("/teams/")) ||
+                  (href === "/teams" &&
+                    (path.startsWith("/teams/") || path.startsWith("/players/"))) ||
                   (href === "/games" && path.startsWith("/games/"));
                 return (
                   <Link key={href} aria-current={current ? "page" : undefined} href={href}>

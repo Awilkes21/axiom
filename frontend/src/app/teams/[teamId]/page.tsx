@@ -1,4 +1,6 @@
 "use client";
+import { TeamOpening } from "@/components/recruitment/listing";
+import "@/components/recruitment/recruitment.css";
 import { PictureEditor } from "@/components/picture-editor";
 import { Avatar } from "@/components/pictures";
 import { useState } from "react";
@@ -123,6 +125,7 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
         </Link>
       </Title>
       <Competition team={team} manager={manager} />
+      <TeamOpening team={team} manager={manager} />
       <div className="columns">
         <section className="stack">
           <div className="between">
@@ -139,7 +142,13 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
               <div className="row" key={p.accountId}>
                 <Avatar kind="player" id={p.accountId} name={playerName(p)} />
                 <div className="grow">
-                  <b>{playerName(p)}</b>
+                  {p.hasProfile ? (
+                    <Link className="link" href={"/players/" + p.accountId}>
+                      {playerName(p)}
+                    </Link>
+                  ) : (
+                    <b>{playerName(p)}</b>
+                  )}
                   {me === p && <small> · You</small>}
                 </div>
                 <span className="role">
@@ -288,6 +297,11 @@ function Settings({ team, close, done }: { team: Team } & EditorProps) {
               change={configure}
             />
             <Visibility value={visibility} change={set} />
+            {visibility === "private" && team.visibility === "public" && (
+              <small>
+                Making this team private closes its recruitment opening and pending applications.
+              </small>
+            )}
             <Problem text={error} />
             <button className="primary" disabled={busy || !name.trim()}>
               Save changes

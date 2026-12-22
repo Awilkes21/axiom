@@ -32,6 +32,7 @@ function toMembershipDto(membershipRow) {
     displayName: membershipRow.display_name,
     role: membershipRow.role,
     lineupRole: membershipRow.lineup_role,
+    hasProfile: membershipRow.has_profile,
   };
 }
 
@@ -212,7 +213,8 @@ export async function getTeamHandler(req, res) {
     }
 
     const membersResult = await db.query(
-      `SELECT tm.account_id, tm.team_id, tm.role, tm.lineup_role, a.display_name
+      `SELECT tm.account_id, tm.team_id, tm.role, tm.lineup_role, a.display_name,
+         EXISTS(SELECT FROM recruitment_listings l WHERE l.account_id=tm.account_id) AS has_profile
        FROM team_memberships tm
        JOIN accounts a ON a.id = tm.account_id
        WHERE tm.team_id = $1
