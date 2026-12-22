@@ -20,6 +20,9 @@
 # production
 /build
 
+# Optional third-party game icons are installed for local review.
+/public/game-icons/
+
 # misc
 .DS_Store
 *.pem

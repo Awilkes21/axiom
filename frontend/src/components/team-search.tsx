@@ -4,6 +4,7 @@ import { useState } from "react";
 import { searchPublicTeams } from "@/lib/api/endpoints";
 import { useRequest } from "@/hooks/use-request";
 import { useWorkspace } from "@/components/layout/page-shell";
+import { GameIcon } from "./game-icon";
 import { Problem, Monogram } from "@/components/ui";
 import { ArrowRight } from "lucide-react";
 
@@ -46,14 +47,17 @@ export function TeamSearch({
               ? "Enter at least two characters."
               : ""}
       </small>
-      {teams?.slice(0, 8).map((t) => (
-        <button className="result" key={t.id} type="button" onClick={() => select(t)}>
-          <Monogram name={t.name} />
-          <b className="grow">{t.name}</b>
-          <small>{games.find((g) => g.id === t.titleId)?.name}</small>
-          <ArrowRight />
-        </button>
-      ))}
+      {teams?.slice(0, 8).map((t) => {
+        const teamGame = games.find((g) => g.id === t.titleId);
+        return (
+          <button className="result" key={t.id} type="button" onClick={() => select(t)}>
+            {title ? <Monogram name={t.name} /> : <GameIcon game={teamGame} />}
+            <b className="grow">{t.name}</b>
+            <small>{teamGame?.name}</small>
+            <ArrowRight />
+          </button>
+        );
+      })}
     </div>
   );
 }

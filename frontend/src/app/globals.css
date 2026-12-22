@@ -224,7 +224,8 @@ nav a[aria-current]:after {
   min-width: 0;
   height: 42px;
 }
-.switch span {
+.switch .team-name {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -601,7 +602,7 @@ body:has(dialog[open]) {
   .account {
     gap: 14px;
   }
-  .switch span {
+  .switch .team-name {
     max-width: 130px;
   }
 }
@@ -657,7 +658,7 @@ body:has(dialog[open]) {
   .shell {
     width: calc(100% - 32px);
   }
-  .switch span {
+  .switch .team-name {
     max-width: 30vw;
   }
   .account {

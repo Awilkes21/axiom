@@ -9,6 +9,7 @@ import { useRealtimeEvents } from "@/hooks/use-realtime-events";
 import { useRequest } from "@/hooks/use-request";
 import type { Game, Team, User } from "@/types/domain";
 import { PublicShell } from "./public-shell";
+import { GameIcon, gameOptionStyle } from "../game-icon";
 import { LocalClock } from "./local-clock";
 import { Brand, Loading, Problem } from "@/components/ui";
 
@@ -133,7 +134,8 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
           <div className="account">
             {teams.length > 0 && (
               <label className="switch">
-                <span>{team?.name ?? "Choose team"}</span>
+                {team && <GameIcon game={games.find((g) => g.id === team.titleId)} />}
+                <span className="team-name">{team?.name ?? "Choose team"}</span>
                 <ChevronDown />
                 <select
                   aria-label="Active team"
@@ -145,11 +147,14 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
                       Choose team
                     </option>
                   )}
-                  {teams.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} · {games.find((g) => g.id === t.titleId)?.name}
-                    </option>
-                  ))}
+                  {teams.map((t) => {
+                    const title = games.find((g) => g.id === t.titleId);
+                    return (
+                      <option key={t.id} value={t.id} style={gameOptionStyle(title)}>
+                        {t.name} · {title?.name}
+                      </option>
+                    );
+                  })}
                 </select>
               </label>
             )}

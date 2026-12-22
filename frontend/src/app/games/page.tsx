@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { GameIcon } from "@/components/game-icon";
 import { ArrowUpRight, ArrowRight } from "lucide-react";
 import { useWorkspace } from "@/components/layout/page-shell";
 import { Empty, Title } from "@/components/ui";
@@ -25,11 +26,14 @@ export default function Games() {
               <Link key={game.id} href={"/games/" + game.slug}>
                 <GameArt game={game} />
                 <div className="between">
-                  <div>
-                    <h3>{game.name}</h3>
-                    <small>
-                      {count ? count + (count === 1 ? " team" : " teams") : "Create team"}
-                    </small>
+                  <div className="game-label">
+                    <GameIcon game={game} />
+                    <div>
+                      <h3>{game.name}</h3>
+                      <small>
+                        {count ? count + (count === 1 ? " team" : " teams") : "Create team"}
+                      </small>
+                    </div>
                   </div>
                   <ArrowUpRight />
                 </div>

@@ -4,6 +4,7 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "game-icons": "node scripts/game-icons.mjs",
     "dev": "next dev --turbopack --port 3001",
     "build": "next build --turbopack",
     "start": "next start --port 3001"

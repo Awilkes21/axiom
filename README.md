@@ -46,6 +46,8 @@ Local Compose binds published ports to loopback and supplies a shared developmen
 
 The homepage uses [Alena Darmel’s multiplayer gaming photograph](https://www.pexels.com/photo/person-using-black-computer-keyboard-7862586/). See the [photo credit and commercial license record](docs/homepage-photo.md).
 
+Signed-in team and game selectors support [optional game icons](docs/game-icons.md). Clean builds use game abbreviations. The local preview installer and publisher source records are documented separately from the homepage artwork.
+
 [Home](http://localhost:3001/), [Support](http://localhost:3001/support), [Privacy](http://localhost:3001/privacy) and [Terms](http://localhost:3001/terms) are available without signing in. Home uses the public game catalog and an illustrative practice schedule. The signed-in Games directory is at `/games`.
 
 Set `AXIOM_OPERATOR_NAME` and `AXIOM_SUPPORT_EMAIL` in `frontend/.env` for local development or in the release host’s private `.env`, then restart the frontend or recreate its container. These values are public. Blank fields are omitted. Without an email address the support page provides self-service help and a database readiness check. Scrim reports still use the in-app moderation queue.

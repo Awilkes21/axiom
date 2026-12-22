@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { GameIcon } from "@/components/game-icon";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
@@ -20,24 +21,27 @@ export function TeamList({ game }: { game?: Game }) {
         <Empty>No teams {game ? "for " + game.name : ""} yet.</Empty>
       ) : (
         <div className="rows">
-          {list.map((t) => (
-            <div className="row team-row" key={t.id}>
-              <Link className="inline grow" href={"/teams/" + t.id}>
-                <Monogram name={t.name} />
-                <div className="grow">
-                  <h3>{t.name}</h3>
-                  <small>
-                    {games.find((g) => g.id === t.titleId)?.name} · {t.format.name} ·{" "}
-                    {t.format.lineupSize} per team · {t.visibility}
-                  </small>
-                </div>
-                <ChevronRight />
-              </Link>
-              <Link className="secondary" href={"/dashboard?teamId=" + t.id}>
-                Schedule <ArrowUpRight />
-              </Link>
-            </div>
-          ))}
+          {list.map((t) => {
+            const teamGame = games.find((g) => g.id === t.titleId);
+            return (
+              <div className="row team-row" key={t.id}>
+                <Link className="inline grow" href={"/teams/" + t.id}>
+                  {game ? <Monogram name={t.name} /> : <GameIcon game={teamGame} />}
+                  <div className="grow">
+                    <h3>{t.name}</h3>
+                    <small>
+                      {teamGame?.name} · {t.format.name} · {t.format.lineupSize} per team ·{" "}
+                      {t.visibility}
+                    </small>
+                  </div>
+                  <ChevronRight />
+                </Link>
+                <Link className="secondary" href={"/dashboard?teamId=" + t.id}>
+                  Schedule <ArrowUpRight />
+                </Link>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
@@ -148,23 +152,28 @@ export function CreateTeam({ game, close }: { game?: Game; close: () => void }) 
           );
         }}
       >
-        <label>
-          Game
-          <select
-            required
-            value={id}
-            onChange={(e) => {
-              choose(+e.target.value);
-              configure({});
-            }}
-          >
+        <fieldset className="game-choice">
+          <legend>Game</legend>
+          <div>
             {games.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
+              <label key={g.id}>
+                <GameIcon game={g} />
+                <span>{g.name}</span>
+                <input
+                  type="radio"
+                  name="game"
+                  required
+                  value={g.id}
+                  checked={id === g.id}
+                  onChange={() => {
+                    choose(g.id);
+                    configure({});
+                  }}
+                />
+              </label>
             ))}
-          </select>
-        </label>
+          </div>
+        </fieldset>
         <label>
           Team name
           <input
