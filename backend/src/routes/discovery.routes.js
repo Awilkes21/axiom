@@ -3,6 +3,7 @@ import { requireAuth } from "../middleware/requireAuth.js";
 import { discover, partner, teamProfile } from "../controllers/discovery.controller.js";
 import { feedback, moderate } from "../controllers/feedback.controller.js";
 import { history } from "../controllers/history.controller.js";
+import { insights, practiceLog } from "../controllers/insights.controller.js";
 import { activity, negotiate } from "../controllers/offers.controller.js";
 
 const router = Router();
@@ -15,6 +16,9 @@ router.get("/teams/:id/competition", requireAuth, handle(teamProfile));
 router.put("/teams/:id/competition", requireAuth, handle(teamProfile));
 router.get("/teams/:id/discovery", requireAuth, handle(discover));
 router.get("/teams/:id/activity/history", requireAuth, handle(history));
+router.get("/teams/:id/insights", requireAuth, handle(insights));
+router.put("/teams/:id/scrims/:scrim/log", requireAuth, handle(practiceLog));
+router.delete("/teams/:id/scrims/:scrim/log", requireAuth, handle(practiceLog));
 const target = "/teams/:id/scrims/:scrim/opponents/:opponent";
 router.put(target + "/review", requireAuth, handle(feedback));
 router.delete(target + "/review", requireAuth, handle(feedback));

@@ -141,7 +141,7 @@ export function Competition({ team, manager }: { team: Team; manager: boolean })
       {club.shareHistory && team.visibility === "public" && (
         <details>
           <summary>Public scrim history · {history.length}</summary>
-          {!history.length && <small>No completed scrims shared by both sides yet.</small>}
+          {!history.length && <small>No past bookings shared by both sides yet.</small>}
           {history.map((m) => (
             <div className="row" key={m.id}>
               <small>

@@ -48,6 +48,9 @@ events AS (
  ORDER BY happened DESC,kind,id DESC LIMIT $3 OFFSET $4
 )
 SELECT p.kind,p.id,p.status,p.happened,p.start,p.finish AS "end",p.format,p.note,p.changes,
+ (SELECT to_jsonb(l)-'team_id'-'scrim_id' FROM practice_logs l
+  WHERE p.kind='scrims' AND p.status='completed' AND l.team_id=$1 AND l.scrim_id=p.id
+  AND EXISTS(SELECT FROM team_memberships m WHERE m.account_id=$5 AND m.team_id=$1 AND m.role IN ('admin','manager'))) AS log,
  (SELECT string_agg(t.name,', ' ORDER BY t.name) FROM teams t WHERE t.id=ANY(p.opponents)) AS opponent,
  CASE WHEN cardinality(p.opponents)=1 THEN p.opponents[1] END AS "opponentId",
  CASE WHEN p.kind='scrims' AND p.status='completed' THEN (

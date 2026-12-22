@@ -105,6 +105,11 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
             <Settings2 />
           </button>
         )}
+        {(manager || me?.role === "coach") && (
+          <Link className="secondary" href={"/teams/" + team.id + "/insights"}>
+            Insights
+          </Link>
+        )}
         {me && (
           <button className="secondary" onClick={() => open("availability")}>
             My availability

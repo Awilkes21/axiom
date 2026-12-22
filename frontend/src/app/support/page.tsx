@@ -156,16 +156,30 @@ export default function Support() {
         },
         {
           id: "reports",
-          title: "Reviews and reports",
+          title: "Practice logs, reviews and reports",
           body: (
             <>
+              <details>
+                <summary>Can we track practice without sharing scores?</summary>
+                <p>
+                  In <strong>Teams → Insights</strong>, coaches, managers and admins can log
+                  practice after a booking ends. Choose <strong>Played without a result</strong>
+                  to count a session. Minutes and coaching notes are optional. You can also save
+                  notes alone or mark a session as not played.
+                </p>
+                <p>
+                  Axiom never imports match history. Only your team’s logged wins, draws and
+                  losses affect its win rate. Placements are tracked separately. Use
+                  <strong> Edit log</strong> to change or remove an entry.
+                </p>
+              </details>
               <details>
                 <summary>How do I report a no-show or misconduct?</summary>
                 <p>
                   After the scheduled end, a manager or admin can open{" "}
                   <Link href="/scrims/marketplace">Find scrims</Link> and go to{" "}
-                  <strong>My activity → History → Completed scrims</strong>. Select the opponent
-                  and <strong>Report an issue</strong>. Describe the incident without including
+                  <strong>My activity → History → Ended bookings</strong>. Select the opponent and{" "}
+                  <strong>Report an issue</strong>. Describe the incident without including
                   credentials or unrelated personal information. Follow the case under{" "}
                   <strong>Team reports</strong>.
                 </p>

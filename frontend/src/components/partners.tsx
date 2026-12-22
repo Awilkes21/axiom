@@ -8,7 +8,7 @@ import { Empty } from "@/components/ui";
 import { Favorite, ProfileFacts } from "./competition";
 import { day } from "@/lib/schedule";
 import { endTime } from "@/lib/practice";
-import { supports, type Partner } from "@/lib/discovery";
+import { comparePartners, supports, type Partner } from "@/lib/discovery";
 import type { Team } from "@/types/domain";
 
 export function inspect() {
@@ -60,13 +60,7 @@ export function Partners({
           .toLowerCase()
           .includes(query.trim().toLowerCase()),
     )
-    .sort(
-      (a, b) =>
-        Number(b.favorite) - Number(a.favorite) ||
-        Number(!!b.windows.length) - Number(!!a.windows.length) ||
-        b.history - a.history ||
-        a.name.localeCompare(b.name),
-    );
+    .sort(comparePartners);
   const current = list.find((t) => t.id === id) ?? list[0];
   return (
     <div className="stack">
@@ -154,7 +148,12 @@ function PartnerDetail({ team, club, manager, refresh, invite }: Props & { club:
       <ProfileFacts club={club} />
       {club.history > 0 && (
         <small>
-          {club.history} previous {club.history === 1 ? "scrim" : "scrims"} together
+          {club.history} previous {club.history === 1 ? "booking" : "bookings"} together{" "}
+          {manager && (
+            <Link className="link" href={"/teams/" + team.id + "/insights?opponent=" + club.id}>
+              View encounters
+            </Link>
+          )}
         </small>
       )}
       <div className="rule stack">

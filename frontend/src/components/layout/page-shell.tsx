@@ -100,7 +100,8 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
   }
   function switchTeam(id: number) {
     remember(id);
-    if (path.startsWith("/teams/")) router.push("/teams/" + id);
+    if (path.startsWith("/teams/"))
+      router.push("/teams/" + id + (path.endsWith("/insights") ? "/insights" : ""));
     else if (path.startsWith("/games/") || path === "/games") router.push("/dashboard");
     else router.push(path + "?teamId=" + id);
   }

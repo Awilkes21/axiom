@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import { LogEditor } from "./insights/log-editor";
+import { logLabel } from "@/lib/insights";
 import Link from "next/link";
 import { statuses, reasons } from "@/lib/feedback";
 import { ScrimFeedback } from "./scrim-feedback";
@@ -16,7 +18,7 @@ import type { Team } from "@/types/domain";
 const labels = { scrims: "Scrim", offers: "Offer", applications: "Application" };
 const views = {
   all: "All activity",
-  completed: "Completed scrims",
+  completed: "Ended bookings",
   reports: "Team reports",
   scrims: "Bookings & invites",
   applications: "Applications",
@@ -45,6 +47,7 @@ export function History({
     [offset, move] = useState(0);
   const { timeRange } = useClock();
   const [selected, select] = useState<HistoryEntry>();
+  const [logging, log] = useState<HistoryEntry>();
   const { notify } = useWorkspace();
   const entries = useRequest(team.id + "-" + filter + "-" + offset, () =>
     getHistory(team.id, filter, offset),
@@ -58,6 +61,18 @@ export function History({
   }
   return (
     <section id="history" className="stack">
+      {logging && (
+        <LogEditor
+          team={team.id}
+          item={logging}
+          close={() => log(undefined)}
+          done={(message) => {
+            log(undefined);
+            entries.refresh();
+            notify(message);
+          }}
+        />
+      )}
       {selected && (
         <ScrimFeedback
           team={team.id}
@@ -87,7 +102,9 @@ export function History({
             </option>
           ))}
         </select>
-        <small>{filter === "reports" ? "Visible to your managers" : "Most recent first"}</small>
+        <Link className="link" href={"/teams/" + team.id + "/insights"}>
+          Practice insights →
+        </Link>
       </div>
       {entries.loading ? (
         <Loading />
@@ -143,7 +160,10 @@ export function History({
                       ? "Invitation"
                       : labels[kind]}
                   </span>
-                  <Status value={status} />
+                  <Status
+                    value={status}
+                    label={completed ? (item.log ? logLabel(item.log) : "Ended") : undefined}
+                  />
                 </div>
                 <div className="grow">
                   <h3>{opponent || "Former team"}</h3>
@@ -176,6 +196,11 @@ export function History({
                   {item.note && <p className="note-body">{item.note}</p>}
                 </div>
                 <div className="actions">
+                  {completed && kind === "scrims" && (
+                    <button className="link" onClick={() => log(item)}>
+                      {item.log ? "Edit log" : "Log practice"}
+                    </button>
+                  )}
                   {!!item.feedback?.length && (
                     <button className="link" onClick={() => select(item)}>
                       {reported ? "View report" : reviewed ? "Edit review" : "Feedback"}

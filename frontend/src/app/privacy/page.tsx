@@ -98,6 +98,12 @@ export default function Privacy() {
                 teams advertising upcoming open scrims.
               </p>
               <p>
+                <strong>Practice logs</strong> contain optional results, minutes and coaching
+                notes entered by your team. Only your team’s coaches, managers and admins can
+                read, change or remove them. Shared booking history, opponent reviews and Discord
+                notifications exclude these logs.
+              </p>
+              <p>
                 <strong>Reviews and reports</strong> have different audiences. Team managers can
                 see their own review notes. Other teams can see aggregate feedback after three
                 distinct opponents with different reviewers contribute. Reports are available to

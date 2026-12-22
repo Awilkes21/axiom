@@ -17,7 +17,7 @@ export async function grantRuntimeAccess(client, password) {
     GRANT SELECT ON titles, title_formats, scrim_participants, opponent_reviews TO axiom_app;
     GRANT SELECT, INSERT, UPDATE, DELETE ON
       accounts, auth_sessions, pictures, recruitment_listings, roster_applications, teams, team_memberships, team_invitations, team_availability,
-      weekly_availability, team_profiles, practice_partners, scrims, scrim_guests,
+      weekly_availability, team_profiles, practice_partners, practice_logs, scrims, scrim_guests,
       scrim_posts, scrim_applications, application_terms, practice_offers, conversations,
       conversation_messages, discord_connections, discord_jobs, scrim_reviews, scrim_reports
       TO axiom_app;

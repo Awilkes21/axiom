@@ -20,7 +20,7 @@ export type Partner = Club & {
   windows: string[];
   readyPosts: number[];
 };
-export type Discovery = { mine: Club; teams: Partner[] };
+export type Discovery = { mine: Club; teams: Partner[]; openWindows: string[] };
 export type TeamProfile = {
   team: Club;
   history: { id: number; scheduledAt: string; format: PracticeFormat; opponents: string[] }[];
@@ -58,6 +58,7 @@ export type Offer = {
   createdAt: string;
 };
 export type HistoryEntry = Terms & {
+  log?: import("./insights").PracticeLog | null;
   feedback?: Opponent[] | null;
   id: number;
   kind: "applications" | "offers" | "scrims";
@@ -89,6 +90,25 @@ export function supports(team: Club, format: PracticeFormat) {
       team.format.lineupSize === format.lineupSize && team.format.teamCount === format.teamCount
     );
   return format.id !== null && team.formats?.includes(format.id);
+}
+
+// Use only the public, thresholded review summary. A missing rating is neutral.
+export function reliable(club: Partner) {
+  const r = club.reviews;
+  return (
+    !!r &&
+    r.total >= 3 &&
+    [r.punctual, r.recommend, r.communication].every((n) => n * 4 >= r.total * 3)
+  );
+}
+export function comparePartners(a: Partner, b: Partner) {
+  return (
+    Number(!!b.windows.length) - Number(!!a.windows.length) ||
+    Number(b.favorite) - Number(a.favorite) ||
+    Number(reliable(b)) - Number(reliable(a)) ||
+    b.history - a.history ||
+    a.name.localeCompare(b.name)
+  );
 }
 
 // A posted time is evidence of intent. Only verified full-block coverage is
@@ -146,8 +166,9 @@ export function fit(
     if (other.history)
       add(
         Math.min(10, other.history * 3),
-        other.history + " previous " + (other.history === 1 ? "scrim" : "scrims"),
+        other.history + " previous " + (other.history === 1 ? "booking" : "bookings"),
       );
+    if (reliable(other)) add(6, "Strong opponent reviews");
     if (other.favorite) add(12, "Saved partner");
   }
   return { score, reasons, concerns, both, compatible, ready };

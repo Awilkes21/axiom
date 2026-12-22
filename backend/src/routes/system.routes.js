@@ -11,7 +11,7 @@ router.get("/ready", async (req, res) => {
   res.set("Cache-Control", "no-store");
   try {
     await req.app.locals.pool.query(
-      "SELECT s.scheduled_at, a.expires_at, g.nonce, i.provider, i.picture_source, p.version, l.looking, r.status FROM scrims s, auth_sessions a, google_challenges g, account_identities i, pictures p, recruitment_listings l, roster_applications r LIMIT 0",
+      "SELECT s.scheduled_at, s.canceled_booking, a.expires_at, g.nonce, i.provider, i.picture_source, p.version, l.looking, r.status, b.revision FROM scrims s, auth_sessions a, google_challenges g, account_identities i, pictures p, recruitment_listings l, roster_applications r, practice_logs b LIMIT 0",
     );
     res.json({ status: "ready", release: process.env.RELEASE ?? "local" });
   } catch {

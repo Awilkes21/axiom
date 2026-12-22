@@ -254,5 +254,13 @@ export async function discover(req, res) {
       next = +slot + duration;
     }
   }
-  return res.json({ mine, teams: others });
+  // Offer unclaimed blocks only. Confirmed bookings were removed by coverage().
+  const reserved = [
+    ...invitations,
+    ...(openings.get(id) ?? []).map((p) => ({ start: p.starts_at, end: p.ends_at })),
+  ];
+  const openWindows = available
+    .filter(({ slot }) => !reserved.some((r) => +r.start < +slot + duration && +r.end > +slot))
+    .map(({ slot }) => slot);
+  return res.json({ mine, teams: others, openWindows });
 }
