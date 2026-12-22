@@ -36,6 +36,7 @@ import {
 import { fit, compareFit, type HistoryEntry } from "@/lib/discovery";
 import { discover, getActivity } from "@/lib/api/discovery";
 import { Favorite, ProfileFacts } from "@/components/competition";
+import { ReliabilityStats } from "@/components/reliability";
 import { Partners, inspect } from "@/components/partners";
 import { History } from "@/components/history";
 import { DiscoveryFilters, useBrowseFilters } from "@/components/discovery-filters";
@@ -586,6 +587,7 @@ function Market({ team }: { team?: Team }) {
                   )}
                 </div>
               )}
+              {club?.reliability && <ReliabilityStats data={club.reliability} />}
               {club && (
                 <details className="opponent-facts">
                   <summary>Competitive profile</summary>

@@ -157,6 +157,21 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
     }
     const calendar = async () => (await guest("get", "/teams/" + d.id + "/scrims")).scrims;
     const match = (await calendar())[0];
+    const cancellations = async (id) =>
+      (
+        await query("SELECT team_id FROM practice_commitments WHERE scrim_id=$1 AND canceled", [
+          id,
+        ])
+      ).rows.map((r) => r.team_id);
+    const reply = async (id, application = false) =>
+      (
+        await query(
+          "SELECT replied_at::text AS instant FROM practice_requests WHERE " +
+            (application ? "application_id" : "scrim_id") +
+            "=$1",
+          [id],
+        )
+      ).rows[0].instant;
     assert.equal(match.participants.length, 4);
     assert.equal(match.format.durationMinutes, 45);
     assert.equal(match.format.teamCount, 4);
@@ -172,6 +187,7 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
       })),
     });
     await guest("post", "/scrims/" + match.id + "/leave", { teamId: b.id }, 200);
+    assert.deepEqual(await cancellations(match.id), [b.id]);
     assert.equal((await calendar())[0].participants.length, 3);
     assert.deepEqual((await guest("get", "/teams/" + b.id + "/scrims")).scrims, []);
     const rejoin = (
@@ -180,6 +196,8 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
     await host("patch", "/scrim-applications/" + rejoin.id + "/decision", {
       decision: "accepted",
     });
+    assert.deepEqual(await cancellations(match.id), []);
+    assert.ok(await reply(rejoin.id, true));
     assert.equal((await calendar())[0].participants.length, 4);
     const upcoming = await list();
     const later = upcoming[1];
@@ -205,6 +223,8 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
     assert.equal((await calendar())[0].scheduledAt, at(1));
     const directDates = (await host("get", direct)).dates;
     await host("patch", direct, modify(directDates, "cancel"));
+    assert.deepEqual(await cancellations(scrim.id), [a.id]);
+    assert.ok(await reply(scrim.id));
     const { offerId } = await host("patch", path, modify(before));
     assert.ok(offerId);
     assert.equal((await calendar())[0].scheduledAt, at(1));
@@ -278,6 +298,8 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
     ).scrim;
     assert.ok(!(await discover()).windows.includes(at(19)));
     await guest("post", "/scrims/" + duplicate.id + "/respond", { decision: "rejected" }, 200);
+    assert.ok(await reply(duplicate.id));
+    assert.deepEqual(await cancellations(duplicate.id), []);
     assert.ok((await discover()).windows.includes(at(19)));
     await host("delete", saved);
     assert.equal((await discover()).favorite, false);
@@ -300,6 +322,8 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
       note: "Later?",
     };
     const first = await host("post", "/offers", proposal);
+    const firstReply = await reply(application.id, true);
+    assert.ok(firstReply);
     await host(
       "patch",
       "/scrim-applications/" + application.id + "/decision",
@@ -318,6 +342,7 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
     assert.equal(activity.offers.find((o) => o.id === first.id).status, "superseded");
     assert.equal(activity.requests.find((r) => r.id === application.id).start, at(19, 17));
     await host("patch", "/offers/" + counter.id, { teamId: a.id, decision: "accept" });
+    assert.equal(await reply(application.id, true), firstReply);
     const games = async () => (await host("get", url + "/scrims")).scrims;
     const booked = (await games()).find((g) => g.postId === opening.id);
     assert.equal(booked.scheduledAt, at(19));
@@ -345,12 +370,15 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
     };
     await guest("post", "/offers", { ...directProposal, formatId: relay.id }, 400);
     const offer = await guest("post", "/offers", directProposal);
+    const counteredAt = await reply(invitation.id);
+    assert.ok(counteredAt);
     assert.equal((await games()).find((g) => g.id === invitation.id).offer, "incoming");
     await query("SAVEPOINT old_response");
     await guest("post", "/scrims/" + invitation.id + "/respond", { decision: "accepted" }, 409);
     await query("ROLLBACK TO old_response");
     await host("patch", "/offers/" + offer.id, { teamId: a.id, decision: "accept" });
     const accepted = (await games()).find((g) => g.id === invitation.id);
+    assert.equal(await reply(invitation.id), counteredAt);
     assert.equal(accepted.status, "confirmed");
     assert.equal(accepted.format.lineupSize, 2);
     assert.equal(accepted.scheduledAt, at(21, 19));
@@ -421,6 +449,7 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
     await host("patch", "/scrim-applications/" + retry.id + "/decision", {
       decision: "rejected",
     });
+    assert.ok(await reply(retry.id, true));
     const final = await apply("last attempt");
     await query(
       "UPDATE scrim_posts SET starts_at='2020-01-01',ends_at='2020-01-01 01:00' WHERE id=$1",

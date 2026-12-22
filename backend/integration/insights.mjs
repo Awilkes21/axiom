@@ -135,6 +135,103 @@ test("practice logs are opt-in, private, revision checked and support lobby gues
     assert.equal(edited.outcome, "played");
     await manager("delete", path, { revision: edited.revision });
     assert.equal((await read(manager, a)).find((s) => s.id === first).log, null);
+    const cancelFuture = "/scrims/" + future + "/cancel";
+    await manager("post", cancelFuture, { teamId: b }, 403);
+    await manager("post", cancelFuture, { teamId: a });
+    await peer("post", cancelFuture, { teamId: b }, 409);
+    assert.deepEqual(
+      await query(
+        "SELECT team_id FROM practice_commitments WHERE scrim_id=$1 AND canceled",
+        future,
+      ),
+      [{ team_id: a }],
+    );
+    await manager("post", "/scrims/" + first + "/cancel", { teamId: a }, 409);
+
+    const target = await team(),
+      third = await team();
+    const profile = async () =>
+      (await peer("get", "/teams/" + target + "/competition")).team.reliability;
+    const requestFrom = async (sender, days, minutes, confirmed = true) => {
+      const id = await insert(
+        `INSERT INTO scrims(team1_id,team2_id,scheduled_at,status,requested_by_team_id)
+        VALUES ($1,$2,(now() AT TIME ZONE 'UTC')-make_interval(days=>$3),'pending',$1)`,
+        sender,
+        target,
+        days + 14, // keep these fixtures clear of the earlier lobby
+      );
+      if (confirmed) await query("UPDATE scrims SET status='confirmed' WHERE id=$1", id);
+      await query(
+        `UPDATE practice_requests SET received_at=starts_at-interval '12 hours',
+        replied_at=CASE WHEN $2::int IS NOT NULL THEN starts_at-interval '12 hours'+make_interval(mins=>$2) END
+        WHERE scrim_id=$1`,
+        id,
+        minutes,
+      );
+      return id;
+    };
+    await requestFrom(a, 100, 5);
+    await requestFrom(a, 9, 10);
+    await requestFrom(a, 8, 50);
+    await requestFrom(b, 7, 20);
+    await requestFrom(b, 6, 30);
+    await requestFrom(a, 5, 40);
+    assert.equal(await profile(), null);
+    await requestFrom(third, 4, null, false);
+    assert.deepEqual(await profile(), {
+      responses: { requests: 6, replies: 5, medianSeconds: null },
+      bookings: null,
+    });
+    const self = await requestFrom(third, 3, 60);
+    const other = await requestFrom(b, 2, 70);
+    for (const [scrim, actor] of [
+      [self, target],
+      [other, b],
+    ]) {
+      await query("UPDATE scrims SET status='canceled' WHERE id=$1", scrim);
+      await query(
+        "UPDATE practice_commitments SET canceled=true WHERE scrim_id=$1 AND team_id=$2",
+        scrim,
+        actor,
+      );
+    }
+    const withdrawn = await requestFrom(a, 1, null, false);
+    await query("UPDATE scrims SET status='canceled' WHERE id=$1", withdrawn);
+    await requestFrom(third, 4, null, false); // same opponent and day
+    const shortNotice = await requestFrom(third, 12, null, false);
+    await query(
+      "UPDATE practice_requests SET received_at=starts_at-interval '5 minutes' WHERE scrim_id=$1",
+      shortNotice,
+    );
+    const hostAccount = (
+      await query("SELECT account_id FROM team_memberships WHERE team_id=$1", a)
+    )[0].account_id;
+    const post = await insert(
+      `INSERT INTO scrim_posts(host_team_id,title_id,starts_at,ends_at,created_by_account_id)
+      SELECT id,title_id,now()-interval '28 days',now()-interval '27 days', $2 FROM teams WHERE id=$1`,
+      target,
+      hostAccount,
+    );
+    const autoClosed = await insert(
+      `INSERT INTO scrim_applications(scrim_post_id,requesting_team_id,requested_by_account_id) VALUES($1,$2,$3)`,
+      post,
+      a,
+      hostAccount,
+    );
+    await query(
+      "UPDATE practice_requests SET received_at=starts_at-interval '1 day' WHERE application_id=$1",
+      autoClosed,
+    );
+    await query("UPDATE scrim_applications SET status='rejected' WHERE id=$1", autoClosed);
+    const expected = {
+      responses: { requests: 8, replies: 7, medianSeconds: 2400 },
+      bookings: { bookings: 6, canceled: 1 },
+    };
+    assert.deepEqual(await profile(), expected);
+    const directory = await player("get", "/teams/" + a + "/discovery");
+    assert.deepEqual(directory.teams.find((t) => t.id === target).reliability, expected);
+    await query("UPDATE teams SET visibility='private' WHERE id=$1", target);
+    await peer("get", "/teams/" + target + "/competition", undefined, 404);
   } finally {
     await db.query("ROLLBACK");
     db.release();

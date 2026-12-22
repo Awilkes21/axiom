@@ -1,4 +1,5 @@
 import type { Summary, Opponent } from "./feedback";
+import type { Reliability } from "./reliability";
 import type { PracticeFormat, Team, ScrimPost } from "@/types/domain";
 
 export type Profile = {
@@ -13,7 +14,8 @@ export type Profile = {
   shareHistory: boolean;
   shareWindows: boolean;
 };
-export type Club = Team & Profile & { levels: string[]; reviews?: Summary | null };
+export type Club = Team &
+  Profile & { levels: string[]; reviews?: Summary | null; reliability?: Reliability | null };
 export type Partner = Club & {
   favorite: boolean;
   history: number;

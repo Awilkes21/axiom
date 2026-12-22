@@ -2,6 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Star, Pencil } from "lucide-react";
+import { ReliabilityStats } from "./reliability";
 import { useWorkspace } from "@/components/layout/page-shell";
 import { useClock } from "@/components/layout/local-clock";
 import { Modal, Problem, Loading } from "@/components/ui";
@@ -133,6 +134,7 @@ export function Competition({ team, manager }: { team: Team; manager: boolean })
         )}
       </div>
       <ProfileFacts club={club} />
+      <ReliabilityStats data={club.reliability} />
       {manager && !club.region && !club.level && (
         <p className="muted">
           Set your region, level and servers to improve scrim recommendations.

@@ -38,6 +38,10 @@ export async function leaveLobby(req, res) {
       return res.status(409).json({ message: "Your team is no longer booked." });
     const remaining = ids.filter((t) => t !== team && t !== row.team1_id);
     await db.query(
+      "UPDATE practice_commitments SET canceled=true WHERE scrim_id=$1 AND team_id=$2",
+      [id, team],
+    );
+    await db.query(
       "UPDATE scrim_applications SET status='withdrawn' WHERE scrim_post_id=$1 AND requesting_team_id=$2 AND status='accepted'",
       [row.post, team],
     );
@@ -228,9 +232,14 @@ export async function managePractice(req, res) {
           [r.booking],
         );
         participants.rows.forEach((p) => teams.add(p.team_id));
-        if (cancel)
+        if (cancel) {
           await db.query("UPDATE scrims SET status='canceled' WHERE id=$1", [r.booking]);
-        else
+          if (r.status === "confirmed")
+            await db.query(
+              "UPDATE practice_commitments SET canceled=true WHERE scrim_id=$1 AND team_id=$2",
+              [r.booking, current.owner],
+            );
+        } else
           await db.query(
             "UPDATE scrims SET scheduled_at=$2,duration=make_interval(mins=>$3) WHERE id=$1",
             [r.booking, start.toISOString(), durationMinutes],

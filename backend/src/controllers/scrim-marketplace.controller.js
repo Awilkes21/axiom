@@ -450,10 +450,14 @@ export async function decideScrimApplicationHandler(req, res) {
     }
 
     const updateApplicationResult = await db.query(
-      `UPDATE scrim_applications
+      `WITH decision AS (UPDATE scrim_applications
        SET status = $2
        WHERE id = $1 AND status = 'pending'
-       RETURNING id, scrim_post_id, requesting_team_id, requested_by_account_id, message, status, created_at`,
+       RETURNING id, scrim_post_id, requesting_team_id, requested_by_account_id, message, status, created_at
+       ), response AS (
+         UPDATE practice_requests r SET replied_at=statement_timestamp() AT TIME ZONE 'UTC'
+         FROM decision WHERE r.application_id=decision.id AND r.replied_at IS NULL
+       ) SELECT * FROM decision`,
       [applicationId, decision],
     );
 

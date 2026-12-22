@@ -104,6 +104,13 @@ export default function Privacy() {
                 notifications exclude these logs.
               </p>
               <p>
+                <strong>Scheduling reliability.</strong> We record when teams receive and answer
+                practice requests and which team cancels a confirmed booking. People signed in can
+                see aggregate reply rates, median response times and team cancellation rates on
+                public profiles once there is enough activity. This applies even when booking
+                history is hidden. Private profiles remain visible only to members.
+              </p>
+              <p>
                 <strong>Reviews and reports</strong> have different audiences. Team managers can
                 see their own review notes. Other teams can see aggregate feedback after three
                 distinct opponents with different reviewers contribute. Reports are available to

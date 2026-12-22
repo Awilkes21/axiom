@@ -91,6 +91,21 @@ async function checkTime(db, change) {
   if (busy.rowCount) reject("A team is already booked at this time. Choose another start.");
 }
 
+// Countering an incoming request is a response, even if terms are never agreed.
+// Only the original recipient can stop the clock. A later revision cannot reset it.
+export async function recordOfferReply(db, teamId, changes) {
+  const invitations = changes
+    .filter((c) => c.status === "pending" && !c.applicationId)
+    .map((c) => c.scrimId);
+  const applications = changes.filter((c) => c.applicationId).map((c) => c.applicationId);
+  if (!invitations.length && !applications.length) return;
+  await db.query(
+    `UPDATE practice_requests SET replied_at=statement_timestamp() AT TIME ZONE 'UTC'
+     WHERE team_id=$1 AND replied_at IS NULL AND (scrim_id=ANY($2::int[]) OR application_id=ANY($3::int[]))`,
+    [teamId, invitations, applications],
+  );
+}
+
 export async function propose(db, teamId, specs, note = "", previousId = null) {
   if (typeof note !== "string" || note.length > 500)
     reject("Use a note of up to 500 characters.", 400);
@@ -194,6 +209,7 @@ export async function propose(db, teamId, specs, note = "", previousId = null) {
       new Date(expiration).toISOString(),
     ],
   );
+  await recordOfferReply(db, teamId, changes);
   return result.rows[0];
 }
 

@@ -319,11 +319,12 @@ export function respondToScrimInvite(scrimId: number, decision: "accepted" | "re
   });
 }
 
-export function cancelScrim(scrimId: number) {
+export function cancelScrim(scrimId: number, teamId: number) {
   return apiFetch<{
     scrim: { id: number; team1Id: number; team2Id: number; scheduledAt: string; status: string };
   }>(`/scrims/${scrimId}/cancel`, {
     method: "POST",
+    body: JSON.stringify({ teamId }),
     auth: true,
     redirectOnUnauthorized: true,
   });

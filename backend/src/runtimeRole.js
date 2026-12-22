@@ -14,7 +14,9 @@ export async function grantRuntimeAccess(client, password) {
     END $role$;
     REVOKE CREATE ON SCHEMA public FROM PUBLIC;
     GRANT USAGE ON SCHEMA public TO axiom_app;
-    GRANT SELECT ON titles, title_formats, scrim_participants, opponent_reviews TO axiom_app;
+    GRANT SELECT ON titles, title_formats, scrim_participants, opponent_reviews, team_reliability TO axiom_app;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON practice_requests TO axiom_app;
+    GRANT SELECT, INSERT, UPDATE ON practice_commitments TO axiom_app;
     GRANT SELECT, INSERT, UPDATE, DELETE ON
       accounts, auth_sessions, pictures, recruitment_listings, roster_applications, teams, team_memberships, team_invitations, team_availability,
       weekly_availability, team_profiles, practice_partners, practice_logs, scrims, scrim_guests,

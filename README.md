@@ -138,6 +138,15 @@ Apply `040_team_insights.sql` and refresh the runtime role grants during upgrade
 - The next 14 days show open blocks with enough available players, including subs, on days without confirmed practice. Return opponents need compatible formats and shared availability. Strong reviews require at least three independent public votes and 75% positive responses on each measure. Managers choose whether to send an invitation or post an opening.
 - The opt-in demo seeds private examples for Daybreak once. Re-running the seed preserves subsequent log edits.
 
+## Scheduling reliability
+
+Migration `041_team_reliability.sql` starts first-response tracking and records commitments for upcoming confirmed bookings. Refresh the runtime grants during upgrade. Earlier decisions, cancellations and elapsed bookings are excluded. No action is inferred from edits, scores, messages or reviews.
+
+Signed-in users can compare public teams under **Competitive profile** and **Find scrims**. Private teams retain member-only profiles. Each 90-day rate requires five qualifying events across three opponents. Sharing booking history is independent of these aggregates.
+
+- Reply rate covers incoming invitations and applications with at least one hour of notice. The first eligible request per sender per UTC day counts. Accepting, declining or countering records the first reply. Pending requests count as unanswered once the scheduled start passes. Withdrawals and automatic declines without a reply are excluded. Median time requires replies to three distinct opponents.
+- Team cancellations count confirmed commitments the team itself canceled or left, divided by those cancellations plus ended confirmed bookings. A date counts once its scheduled end passes. Opponent cancellations are excluded. Rejoining the same lobby restores the commitment. The private Insights cancellation rate still covers disruptions by either side.
+
 ## Scrim reviews and reports
 
 After applying `032_feedback.sql`, team managers and admins can open **Find scrims → My activity → History → Ended bookings**. Feedback is available after a confirmed booking's scheduled end. The booking verifies participation on the schedule. It does not prove attendance. Each eligible opponent in a multi-team lobby is listed separately. Managers who belong to both sides cannot submit or read that pair’s feedback.

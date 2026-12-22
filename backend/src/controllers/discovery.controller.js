@@ -6,8 +6,10 @@ const profileSql = `SELECT t.id,t.title_id AS "titleId",t.name,t.visibility,prac
  coalesce(p.servers,'{}') AS servers,coalesce(p.level,'') AS level,coalesce(p.league,'') AS league,
  coalesce(p.objectives,'') AS objectives,coalesce(p.preferences,'') AS preferences,
  coalesce(p.formats,'{}') AS formats,coalesce(p.share_history,false) AS "shareHistory",
- coalesce(p.share_windows,false) AS "shareWindows", v.reviews
- FROM teams t JOIN titles ti ON ti.id=t.title_id LEFT JOIN team_profiles p ON p.team_id=t.id LEFT JOIN opponent_reviews v ON v.opponent_id=t.id AND v.title_id=t.title_id`;
+ coalesce(p.share_windows,false) AS "shareWindows", v.reviews, metrics.reliability
+ FROM teams t JOIN titles ti ON ti.id=t.title_id LEFT JOIN team_profiles p ON p.team_id=t.id
+ LEFT JOIN opponent_reviews v ON v.opponent_id=t.id AND v.title_id=t.title_id
+ LEFT JOIN team_reliability metrics ON metrics.team_id=t.id`;
 
 export async function teamProfile(req, res) {
   const id = Number(req.params.id),

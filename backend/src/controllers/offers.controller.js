@@ -4,6 +4,7 @@ import {
   announceOffer,
   applyTerms,
   propose,
+  recordOfferReply,
   reject,
 } from "../services/offers.service.js";
 
@@ -95,6 +96,7 @@ export async function negotiate(req, res) {
       status,
       offer.approvals,
     ]);
+    if (decision !== "withdraw") await recordOfferReply(db,teamId,offer.changes);
     if (status === "accepted") await applyTerms(db, offer.changes);
     await db.query("COMMIT");
     committed = true;

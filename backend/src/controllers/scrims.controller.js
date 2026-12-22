@@ -370,13 +370,37 @@ export async function cancelScrimHandler(req, res) {
       return res
         .status(409)
         .json({ message: "Only the organizer can cancel a lobby through its opening." });
+    // Old clients can omit teamId only when the actor manages one side.
+    const acting =
+      req.body?.teamId ??
+      (canManageTeam1 === canManageTeam2
+        ? null
+        : canManageTeam1
+          ? existingScrim.team1_id
+          : existingScrim.team2_id);
+    if (!(
+      (canManageTeam1 && acting === existingScrim.team1_id) ||
+      (canManageTeam2 && acting === existingScrim.team2_id)
+    ))
+      return res
+        .status(403)
+        .json({ message: "Select the team you manage to cancel this booking." });
     const result = await db.query(
-      `UPDATE scrims
-       SET status = 'canceled'
-       WHERE id = $1
-       RETURNING id, team1_id, team2_id, scheduled_at, scheduled_at + duration AS ends_at, status, requested_by_team_id,series_id,format,post_id`,
-      [scrimId],
+      `WITH changed AS (
+       UPDATE scrims SET status='canceled',
+        invite_declined=(status='pending' AND requested_by_team_id IS NOT NULL AND requested_by_team_id<>$2)
+       WHERE id=$1 AND status IN ('pending','confirmed') AND scheduled_at>now() AT TIME ZONE 'UTC'
+         AND $2 IN (team1_id,team2_id)
+         AND (post_id IS NULL OR (format->>'teamCount')::int<=2)
+       RETURNING id,team1_id,team2_id,scheduled_at,scheduled_at+duration AS ends_at,status,requested_by_team_id,series_id,format,post_id,canceled_booking
+      ), attributed AS (
+       UPDATE practice_commitments c SET canceled=true FROM changed
+       WHERE changed.canceled_booking AND c.scrim_id=changed.id AND c.team_id=$2
+      ) SELECT * FROM changed`,
+      [scrimId, acting],
     );
+    if (!result.rowCount)
+      return res.status(409).json({ message: "Only upcoming bookings can be canceled." });
 
     const scrim = toScrimDto(result.rows[0]);
     await publishScrimEvent("scrim:canceled", "Scrim canceled.", scrim);

@@ -814,7 +814,10 @@ function Match({
       )
     )
       void run(
-        () => (decision === "cancel" ? cancelScrim(m.id) : respondToScrimInvite(m.id, decision)),
+        () =>
+          decision === "cancel"
+            ? cancelScrim(m.id, team.id)
+            : respondToScrimInvite(m.id, decision),
         () => {
           refresh();
           notify(
