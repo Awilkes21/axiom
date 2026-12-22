@@ -76,9 +76,13 @@ export default function Privacy() {
               <p>
                 <strong>Other players</strong> signed in to Axiom can see public team profiles and
                 rosters. Managers can find players by display name or exact email. Search results
-                and rosters omit email addresses. Team sharing settings control whether opponents
-                see shared practice windows and recent scrims. Opponents see overlapping
-                availability without each player’s answers.
+                and rosters omit email addresses. Teams can share overlapping availability without
+                showing each player’s answers.
+              </p>
+              <p>
+                <strong>Scrim history</strong> is private to members of the participating teams.
+                Signed-in players can see upcoming confirmed bookings between public teams until
+                the scheduled start. Public profiles never list past scrims.
               </p>
               <p>
                 <strong>Recruitment.</strong> Anyone signed in can view published player profiles,
@@ -100,15 +104,15 @@ export default function Privacy() {
               <p>
                 <strong>Practice logs</strong> contain optional results, minutes and coaching
                 notes entered by your team. Only your team’s coaches, managers and admins can
-                read, change or remove them. Shared booking history, opponent reviews and Discord
-                notifications exclude these logs.
+                read, change or remove them. Opponent reviews and Discord notifications exclude
+                these logs.
               </p>
               <p>
                 <strong>Scheduling reliability.</strong> We record when teams receive and answer
                 practice requests and which team cancels a confirmed booking. People signed in can
                 see aggregate reply rates, median response times and team cancellation rates on
-                public profiles once there is enough activity. This applies even when booking
-                history is hidden. Private profiles remain visible only to members.
+                public profiles once there is enough activity. These summaries omit individual
+                bookings. Private profiles remain visible only to members.
               </p>
               <p>
                 <strong>Reviews and reports</strong> have different audiences. Team managers can

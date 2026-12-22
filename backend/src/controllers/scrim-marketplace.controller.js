@@ -203,8 +203,11 @@ export async function listScrimPostsHandler(req, res) {
        WHERE ($1::text IS NULL OR sp.status = $1)
          AND ($2::int IS NULL OR sp.title_id = $2)
          AND ($3::int IS NULL OR sp.host_team_id = $3)
+         AND ((sp.status='open' AND sp.starts_at>now() AT TIME ZONE 'UTC')
+              OR EXISTS (SELECT FROM team_memberships m
+                         WHERE m.team_id=sp.host_team_id AND m.account_id=$4))
        ORDER BY sp.starts_at ASC`,
-      [status ?? null, titleId, hostTeamId],
+      [status ?? null, titleId, hostTeamId, req.auth.accountId],
     );
 
     return res.status(200).json({ posts: result.rows.map(toScrimPostDto) });

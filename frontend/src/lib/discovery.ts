@@ -11,7 +11,6 @@ export type Profile = {
   objectives: string;
   preferences: string;
   formats: number[];
-  shareHistory: boolean;
   shareWindows: boolean;
 };
 export type Club = Team &
@@ -23,10 +22,7 @@ export type Partner = Club & {
   readyPosts: number[];
 };
 export type Discovery = { mine: Club; teams: Partner[]; openWindows: string[] };
-export type TeamProfile = {
-  team: Club;
-  history: { id: number; scheduledAt: string; format: PracticeFormat; opponents: string[] }[];
-};
+export type TeamProfile = { team: Club };
 export type Terms = { start: string; end: string; format: PracticeFormat };
 export type RequestRow = Terms & {
   id: number;

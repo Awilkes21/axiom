@@ -369,8 +369,8 @@ async function seed(db) {
       ];
       for (const [i, club] of clubs.entries()) {
         const inserted = await db.query(
-          `INSERT INTO team_profiles(team_id,level,region,servers,languages,league,objectives,preferences,share_windows,share_history)
-        SELECT t.id,$2,$3,$4,$5,$6,$7,$8,true,true FROM teams t WHERE t.id=$1 ON CONFLICT DO NOTHING`,
+          `INSERT INTO team_profiles(team_id,level,region,servers,languages,league,objectives,preferences,share_windows)
+        SELECT t.id,$2,$3,$4,$5,$6,$7,$8,true FROM teams t WHERE t.id=$1 ON CONFLICT DO NOTHING`,
           [
             club.id,
             levels[i],

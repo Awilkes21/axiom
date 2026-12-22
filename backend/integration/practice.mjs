@@ -257,7 +257,6 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
       objectives: "Timing",
       preferences: "Short blocks",
       formats: [relay.id],
-      shareHistory: true,
       shareWindows: false,
     };
     await query(
@@ -491,7 +490,11 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
     assert.ok(
       !(await host("get", url + "/activity?pending=1")).offers.some((o) => o.id === elapsed.id),
     );
-    // Old calendar/list routes must respect everyone's past-history preference.
+    // Public teams can still show upcoming bookings. A historical booking
+    // stays private even if both clients submit the retired opt-in.
+    const routes = [url + "/scrims?upcoming=false", "/scrims?teamId=" + a.id, "/scrims"];
+    for (const route of routes)
+      assert.ok((await outsider("get", route)).scrims.some((m) => m.id === invitation.id));
     await query("UPDATE scrims SET scheduled_at='2020-01-03' WHERE id=$1", [invitation.id]);
     assert.equal(
       (await host("get", historyRoute + "?filter=offers")).entries.find(
@@ -502,14 +505,26 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
     const previous = (await host("get", historyRoute + "?filter=completed")).entries;
     assert.equal(previous[0].opponentId, b.id);
     assert.equal(previous[0].id, invitation.id);
-    const history = async () => (await outsider("get", url + "/competition")).history;
-    assert.equal((await history())[0].id, invitation.id);
-    await guest("put", rival + "/competition", { ...profile, shareHistory: false });
-    assert.deepEqual(await history(), []);
-    for (const route of [url + "/scrims?upcoming=false", "/scrims?teamId=" + a.id]) {
+    const legacy = { ...profile, shareHistory: true, shareWindows: true };
+    await host("put", url + "/competition", legacy);
+    await guest("put", rival + "/competition", legacy);
+    for (const path of [url, rival]) {
+      const response = await outsider("get", path + "/competition");
+      assert.equal(response.history, undefined);
+      assert.equal(response.team.shareHistory, undefined);
+      assert.equal(response.team.shareWindows, true);
+    }
+    assert.equal((await discover()).history, 1);
+    for (const route of routes) {
       assert.ok(!(await outsider("get", route)).scrims.some((m) => m.id === invitation.id));
       assert.ok((await host("get", route)).scrims.some((m) => m.id === invitation.id));
+      assert.ok((await guest("get", route)).scrims.some((m) => m.id === invitation.id));
     }
+    const posts = "/scrim-posts?hostTeamId=" + a.id;
+    assert.ok(!(await outsider("get", posts)).posts.some((p) => p.id === testPost.id));
+    assert.ok((await host("get", posts)).posts.some((p) => p.id === testPost.id));
+    assert.deepEqual((await outsider("get", posts + "&status=closed")).posts, []);
+    assert.deepEqual((await outsider("get", posts + "&status=canceled")).posts, []);
   } finally {
     await query("ROLLBACK");
     db.release();

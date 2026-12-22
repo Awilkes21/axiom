@@ -64,6 +64,21 @@ test("practice logs are opt-in, private, revision checked and support lobby gues
       lobby = await book(7);
     await query("INSERT INTO scrim_guests(scrim_id,team_id) VALUES($1,$2)", lobby, c);
     await query("UPDATE scrims SET status='canceled' WHERE id IN ($1,$2)", cancel, decline);
+    // Membership in one lobby allows only that shared encounter, not the
+    // team's history with other opponents.
+    const outsider = await user(await team(), "player");
+    const calendar = "/teams/" + a + "/scrims?upcoming=false";
+    for (const route of [calendar, "/scrims?teamId=" + a]) {
+      assert.deepEqual(
+        (await outsider("get", route)).scrims.map((s) => s.id),
+        [future],
+      );
+      assert.deepEqual(
+        (await visitor("get", route)).scrims.map((s) => s.id),
+        [lobby, future],
+      );
+      assert.ok((await player("get", route)).scrims.some((s) => s.id === first));
+    }
     const log = (team, id) => "/teams/" + team + "/scrims/" + id + "/log";
     const history = "/teams/" + a + "/activity/history";
     const period = (team) =>

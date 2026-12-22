@@ -5,11 +5,9 @@ import { Star, Pencil } from "lucide-react";
 import { ReliabilityStats } from "./reliability";
 import { opponentRating } from "@/lib/reliability";
 import { useWorkspace } from "@/components/layout/page-shell";
-import { useClock } from "@/components/layout/local-clock";
 import { Modal, Problem, Loading } from "@/components/ui";
 import { useAction, useRequest } from "@/hooks/use-request";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
-import { day } from "@/lib/schedule";
 import { getCompetition, saveCompetition, savePartner } from "@/lib/api/discovery";
 import type { Club, Partner, Profile } from "@/lib/discovery";
 import type { Team } from "@/types/domain";
@@ -143,7 +141,6 @@ export function Competition({ team, manager }: { team: Team; manager: boolean })
     ].join("-"),
     () => getCompetition(team.id),
   );
-  const { time } = useClock();
   const [open, edit] = useState(false);
   const { notify } = useWorkspace();
   if (!profile.data)
@@ -152,7 +149,7 @@ export function Competition({ team, manager }: { team: Team; manager: boolean })
     ) : (
       <Problem text={profile.error} retry={profile.refresh} />
     );
-  const { team: club, history } = profile.data;
+  const { team: club } = profile.data;
   return (
     <section className="competition">
       <div className="between">
@@ -170,21 +167,6 @@ export function Competition({ team, manager }: { team: Team; manager: boolean })
         <p className="muted">
           Set your region, level and servers to improve scrim recommendations.
         </p>
-      )}
-      {club.shareHistory && team.visibility === "public" && (
-        <details>
-          <summary>Public scrim history · {history.length}</summary>
-          {!history.length && <small>No past bookings shared by both sides yet.</small>}
-          {history.map((m) => (
-            <div className="row" key={m.id}>
-              <small>
-                {day(m.scheduledAt)} · {time(m.scheduledAt)}
-              </small>
-              <b className="grow">{m.opponents.join(", ")}</b>
-              <small>{m.format.name}</small>
-            </div>
-          ))}
-        </details>
       )}
       {manager && (
         <div className="inline">
@@ -224,7 +206,6 @@ function EditProfile({ club, close, done }: { club: Club; close: () => void; don
     preferences: club.preferences ?? "",
     formats: club.formats ?? [],
     shareWindows: !!club.shareWindows,
-    shareHistory: !!club.shareHistory,
   };
   const [v, set] = useState(initial);
   const { busy, error, run } = useAction();
@@ -336,14 +317,6 @@ function EditProfile({ club, close, done }: { club: Club; close: () => void; don
               onChange={(e) => set({ ...v, shareWindows: e.target.checked })}
             />
             Share full-lineup availability for matching. Individual replies stay private.
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={v.shareHistory}
-              onChange={(e) => set({ ...v, shareHistory: e.target.checked })}
-            />
-            Show recent scrims when all participating teams also share history.
           </label>
           {club.visibility === "private" && (
             <small>

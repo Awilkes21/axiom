@@ -5,7 +5,7 @@ const profileSql = `SELECT t.id,t.title_id AS "titleId",t.name,t.visibility,prac
  ti.competitive_levels AS levels, coalesce(p.region,'') AS region,coalesce(p.languages,'{}') AS languages,
  coalesce(p.servers,'{}') AS servers,coalesce(p.level,'') AS level,coalesce(p.league,'') AS league,
  coalesce(p.objectives,'') AS objectives,coalesce(p.preferences,'') AS preferences,
- coalesce(p.formats,'{}') AS formats,coalesce(p.share_history,false) AS "shareHistory",
+ coalesce(p.formats,'{}') AS formats,
  coalesce(p.share_windows,false) AS "shareWindows", v.reviews, metrics.reliability
  FROM teams t JOIN titles ti ON ti.id=t.title_id LEFT JOIN team_profiles p ON p.team_id=t.id
  LEFT JOIN opponent_reviews v ON v.opponent_id=t.id AND v.title_id=t.title_id
@@ -33,7 +33,6 @@ export async function teamProfile(req, res) {
       objectives,
       preferences,
       formats,
-      shareHistory,
       shareWindows,
     } = req.body ?? {};
     const valid = (s, max) => typeof s === "string" && s.length <= max;
@@ -47,7 +46,6 @@ export async function teamProfile(req, res) {
       !valid(objectives, 300) ||
       !valid(preferences, 300) ||
       (level !== "" && !team.levels.includes(level)) ||
-      typeof shareHistory !== "boolean" ||
       typeof shareWindows !== "boolean" ||
       !Array.isArray(formats) ||
       !formats.every(Number.isInteger)
@@ -57,11 +55,11 @@ export async function teamProfile(req, res) {
       });
     const clean = (a) => [...new Set(a.map((s) => s.trim()))];
     const result = await db.query(
-      `INSERT INTO team_profiles(team_id,region,languages,servers,level,league,objectives,preferences,formats,share_history,share_windows)
-  SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11 WHERE (SELECT count(*) FROM title_formats WHERE title_id=$12 AND id=ANY($9::int[]))=cardinality($9)
+      `INSERT INTO team_profiles(team_id,region,languages,servers,level,league,objectives,preferences,formats,share_windows)
+  SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10 WHERE (SELECT count(*) FROM title_formats WHERE title_id=$11 AND id=ANY($9::int[]))=cardinality($9)
   ON CONFLICT(team_id) DO UPDATE SET region=excluded.region,languages=excluded.languages,servers=excluded.servers,
    level=excluded.level,league=excluded.league,objectives=excluded.objectives,preferences=excluded.preferences,
-   formats=excluded.formats,share_history=excluded.share_history,share_windows=excluded.share_windows`,
+   formats=excluded.formats,share_windows=excluded.share_windows`,
       [
         id,
         region.trim(),
@@ -72,7 +70,6 @@ export async function teamProfile(req, res) {
         objectives.trim(),
         preferences.trim(),
         formats,
-        shareHistory,
         shareWindows,
         team.titleId,
       ],
@@ -82,25 +79,7 @@ export async function teamProfile(req, res) {
     await publishRealtimeEvent({ type: "lineup:updated", teamId: id });
     return res.json({ saved: true });
   }
-  // Both sides must consent. Suppress an entire lobby if even one team opts out.
-  const history =
-    team.shareHistory && team.visibility === "public"
-      ? (
-          await db.query(
-            `
-   SELECT s.id,s.scheduled_at AS "scheduledAt", s.format,
-   array_agg(t.name ORDER BY t.name) FILTER(WHERE t.id<>$1) AS opponents
-   FROM scrims s JOIN scrim_participants a ON a.scrim_id=s.id
-   JOIN teams t ON t.id=a.team_id LEFT JOIN team_profiles p ON p.team_id=t.id
-   WHERE s.status='confirmed' AND s.scheduled_at+s.duration<=now() AT TIME ZONE 'UTC'
-   AND EXISTS(SELECT FROM scrim_participants v WHERE v.scrim_id=s.id AND v.team_id=$1)
-   GROUP BY s.id HAVING bool_and(t.visibility='public' AND p.share_history IS TRUE)
-   ORDER BY s.scheduled_at DESC LIMIT 8`,
-            [id],
-          )
-        ).rows
-      : [];
-  return res.json({ team, history });
+  return res.json({ team });
 }
 
 export async function partner(req, res) {

@@ -160,6 +160,15 @@ export default function Support() {
           body: (
             <>
               <details>
+                <summary>Who can see our scrim history?</summary>
+                <p>
+                  Only members of the teams in a booking can see it after the scheduled start.
+                  Public profiles show aggregate ratings and reliability once enough teams have
+                  contributed. Managers can find past bookings under{" "}
+                  <strong>Find scrims → My activity → History</strong>.
+                </p>
+              </details>
+              <details>
                 <summary>Can we track practice without sharing scores?</summary>
                 <p>
                   In <strong>Teams → Insights</strong>, coaches, managers and admins can log
