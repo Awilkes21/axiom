@@ -162,7 +162,7 @@ export default function Support() {
               <details>
                 <summary>Who can see our scrim history?</summary>
                 <p>
-                  Only members of the teams in a booking can see it after the scheduled start.
+                  Only members of the teams in a booking can see it.
                   Public profiles show aggregate ratings and reliability once enough teams have
                   contributed. Managers can find past bookings under{" "}
                   <strong>Find scrims → My activity → History</strong>.

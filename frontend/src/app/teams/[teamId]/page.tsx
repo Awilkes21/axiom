@@ -57,7 +57,7 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
   const [person, edit] = useState<TeamMember>();
   const { run, busy, error } = useAction();
   const router = useRouter();
-  const upcoming = useRequest("matches", () => getUpcomingScrims(team.id));
+  const upcoming = useRequest(me ? "matches:" + team.id : null, () => getUpcomingScrims(team.id));
   const activeDetails = useRequest(!me && active ? "team" + active.id : null, () =>
     getTeamDetails(active!.id),
   );
@@ -125,13 +125,15 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
             Invite to scrim
           </button>
         )}
-        <Link href={"/dashboard?teamId=" + team.id} className="primary">
-          Schedule <ArrowUpRight />
-        </Link>
+        {me && (
+          <Link href={"/dashboard?teamId=" + team.id} className="primary">
+            Schedule <ArrowUpRight />
+          </Link>
+        )}
       </Title>
       <Competition team={team} manager={manager} />
       <TeamOpening team={team} manager={manager} />
-      <div className="columns">
+      <div className={me ? "columns" : undefined}>
         <section className="stack">
           <div className="between">
             <h2>Roster · {members.length}</h2>
@@ -195,34 +197,36 @@ function Club({ details, reload }: { details: TeamDetails; reload: () => void })
           )}
           <Problem text={error} />
         </section>
-        <aside className="panel stack">
-          <h3>Upcoming scrims</h3>
-          <Problem text={upcoming.error} retry={upcoming.refresh} />
-          {upcoming.loading ? (
-            <Loading />
-          ) : upcoming.data?.scrims.some((m) => m.status !== "canceled") ? (
-            upcoming.data.scrims
-              .filter((m) => m.status !== "canceled")
-              .slice(0, 5)
-              .map((m) => (
-                <Link
-                  className="between rule"
-                  href={"/dashboard?teamId=" + team.id + "&date=" + localDate(m.scheduledAt)}
-                  key={m.id}
-                >
-                  <div>
-                    <b>{matchName(m)}</b>
-                    <p className="muted">
-                      {day(m.scheduledAt)} · {time(m.scheduledAt)}
-                    </p>
-                  </div>
-                  <Status value={m.status} />
-                </Link>
-              ))
-          ) : (
-            <Empty>No upcoming scrims.</Empty>
-          )}
-        </aside>
+        {me && (
+          <aside className="panel stack">
+            <h3>Upcoming scrims</h3>
+            <Problem text={upcoming.error} retry={upcoming.refresh} />
+            {upcoming.loading ? (
+              <Loading />
+            ) : upcoming.data?.scrims.some((m) => m.status !== "canceled") ? (
+              upcoming.data.scrims
+                .filter((m) => m.status !== "canceled")
+                .slice(0, 5)
+                .map((m) => (
+                  <Link
+                    className="between rule"
+                    href={"/dashboard?teamId=" + team.id + "&date=" + localDate(m.scheduledAt)}
+                    key={m.id}
+                  >
+                    <div>
+                      <b>{matchName(m)}</b>
+                      <p className="muted">
+                        {day(m.scheduledAt)} · {time(m.scheduledAt)}
+                      </p>
+                    </div>
+                    <Status value={m.status} />
+                  </Link>
+                ))
+            ) : (
+              <Empty>No upcoming scrims.</Empty>
+            )}
+          </aside>
+        )}
       </div>
       {modal === "availability" && (
         <AvailabilityEditor

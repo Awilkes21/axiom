@@ -195,7 +195,8 @@ export async function listScrimPostsHandler(req, res) {
          sp.title_id, ti.name AS title_name,
          sp.starts_at, sp.ends_at, sp.notes, sp.status,
          sp.created_by_account_id, sp.created_at,
-         s.id AS scrim_id, 1+(SELECT count(*)::int FROM scrim_applications a WHERE a.scrim_post_id=sp.id AND a.status='accepted') AS team_count,
+         CASE WHEN scrim_visible(s,$4) THEN s.id END AS scrim_id,
+         1+(SELECT count(*)::int FROM scrim_applications a WHERE a.scrim_post_id=sp.id AND a.status='accepted') AS team_count,
          team_is_booked(sp.host_team_id, sp.starts_at, sp.ends_at,s.id) AS host_busy
        FROM scrim_posts sp LEFT JOIN scrims s ON s.post_id=sp.id
        JOIN teams t ON t.id = sp.host_team_id

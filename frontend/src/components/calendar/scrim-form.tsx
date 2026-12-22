@@ -56,9 +56,6 @@ export function ScrimForm({
   const history = useRequest(direct && !target ? "opponents:" + team.id : null, () =>
     getUpcomingScrims(team.id, false),
   );
-  const opponentFeed = useRequest(direct && target ? "schedule:" + target.id : null, () =>
-    getUpcomingScrims(target!.id),
-  );
   const regulars = regularOpponents(history.data?.scrims ?? matches).filter(
     (o) => !teams.some((t) => t.id === o.id),
   );
@@ -92,15 +89,13 @@ export function ScrimForm({
   const dates = iso ? weeklyDates(iso, weeks) : [];
   const blocks = dates.map((start) => {
     const end = endTime(start, minutes);
-    const opponentMatch = direct && conflict(opponentFeed.data?.scrims ?? [], start, end);
     return {
       start,
       end,
       clash: conflict(matches, start, end),
-      opponentBusy: opponentMatch && opponentMatch.status === "confirmed",
     };
   });
-  const blocked = blocks.some((b) => b.opponentBusy || b.clash?.status === "confirmed");
+  const blocked = blocks.some((b) => b.clash?.status === "confirmed");
   function dismiss() {
     if (!busy && (!notes || confirm("Discard your notes?"))) close();
   }
@@ -245,7 +240,7 @@ export function ScrimForm({
           <p className="warn">A clock change skips this time. Choose another start.</p>
         )}
         <div className="practice-preview" aria-live="polite">
-          {blocks.map(({ start, end, clash, opponentBusy }) => (
+          {blocks.map(({ start, end, clash }) => (
             <div key={start}>
               <div className="between">
                 <b>
@@ -261,9 +256,6 @@ export function ScrimForm({
                   />
                 )}
               </div>
-              {opponentBusy && (
-                <p className="warn">{target?.name} already has a confirmed scrim.</p>
-              )}
               {clash && (
                 <p className="warn">
                   {clash.status === "confirmed" ? "Already booked" : "Pending invite"} ·{" "}
@@ -279,15 +271,10 @@ export function ScrimForm({
             </small>
           )}
         </div>
-        {direct && opponentFeed.error && (
-          <small>Opponent conflicts will be checked when you send.</small>
-        )}
         <Problem text={error || roster.error} />
         <button
           className="primary"
-          disabled={
-            !dates.length || blocked || busy || (direct && (!target || opponentFeed.loading))
-          }
+          disabled={!dates.length || blocked || busy || (direct && !target)}
         >
           {busy
             ? "Saving…"

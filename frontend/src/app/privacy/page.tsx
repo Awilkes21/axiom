@@ -80,9 +80,9 @@ export default function Privacy() {
                 showing each player’s answers.
               </p>
               <p>
-                <strong>Scrim history</strong> is private to members of the participating teams.
-                Signed-in players can see upcoming confirmed bookings between public teams until
-                the scheduled start. Public profiles never list past scrims.
+                <strong>Scrim bookings</strong> are private to members of the participating
+                teams. Teams can advertise open practice slots in Find scrims. Those listings can
+                show the time and number of teams already booked while the lobby is open.
               </p>
               <p>
                 <strong>Recruitment.</strong> Anyone signed in can view published player profiles,

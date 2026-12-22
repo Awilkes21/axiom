@@ -141,12 +141,19 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
     const list = async () => (await host("get", path)).dates;
     assert.equal((await list()).length, 3);
     await guest("get", path, undefined, 403);
+    const outsider = await account();
     await host("patch", url, { formatId: solo.id });
     for (const [i, t] of [b, c, d].entries()) {
       const current = (await guest("get", "/scrim-posts?titleId=" + title.id)).posts.find(
         (p) => p.id === post.id,
       );
       assert.equal(current.teamCount, i + 1);
+      const publicPost = (await outsider("get", "/scrim-posts?titleId=" + title.id)).posts.find(
+        (p) => p.id === post.id,
+      );
+      assert.equal(publicPost.teamCount, i + 1);
+      assert.equal(publicPost.scrimId, null);
+      if (i > 0) assert.ok(current.scrimId);
       assert.equal(current.hostBusy, false);
       const { application } = await guest("post", "/scrim-posts/" + post.id + "/applications", {
         requestingTeamId: t.id,
@@ -246,7 +253,6 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
     assert.equal((await calendar())[0].status, "canceled");
     assert.equal((await host("get", "/practice/posts/" + before[1].id)).dates.length, 2);
     // New title, custom ladder, and a 15 minute format without relying on any seeded game.
-    const outsider = await account();
     const rival = "/teams/" + b.id;
     const profile = {
       region: "East",
@@ -490,11 +496,11 @@ test("catalog, weekly responses, lobby and recurring bookings", async () => {
     assert.ok(
       !(await host("get", url + "/activity?pending=1")).offers.some((o) => o.id === elapsed.id),
     );
-    // Public teams can still show upcoming bookings. A historical booking
+    // Confirmed bookings stay private before and after the start. A historical booking
     // stays private even if both clients submit the retired opt-in.
     const routes = [url + "/scrims?upcoming=false", "/scrims?teamId=" + a.id, "/scrims"];
     for (const route of routes)
-      assert.ok((await outsider("get", route)).scrims.some((m) => m.id === invitation.id));
+      assert.ok(!(await outsider("get", route)).scrims.some((m) => m.id === invitation.id));
     await query("UPDATE scrims SET scheduled_at='2020-01-03' WHERE id=$1", [invitation.id]);
     assert.equal(
       (await host("get", historyRoute + "?filter=offers")).entries.find(
