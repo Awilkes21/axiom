@@ -16,6 +16,8 @@ cp "$(dirname "$0")/maintenance.sh" "$root/maintenance.sh"
 set -C
 cat > "$root/.env" <<EOF
 PUBLIC_ORIGIN=$origin
+AXIOM_OPERATOR_NAME=
+AXIOM_SUPPORT_EMAIL=
 HTTP_PORT=$port
 DB_PASSWORD=$(openssl rand -hex 32)
 DB_APP_PASSWORD=$(openssl rand -hex 32)

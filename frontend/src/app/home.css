@@ -1,0 +1,405 @@
+.scrim-hero {
+  position: relative;
+  isolation: isolate;
+  background: #0b0c0d;
+  border-bottom: 1px solid var(--line);
+}
+.scrim-hero img {
+  z-index: -1;
+  object-fit: cover;
+  object-position: 50% 40%;
+  left: auto !important;
+  width: min(64%, 1100px) !important;
+  mask-image: linear-gradient(90deg, transparent 0%, #0004 10%, black 36%);
+}
+.scrim-hero .shell {
+  padding: clamp(56px, 5.4vw, 104px) 0 clamp(60px, 5.8vw, 110px);
+}
+.scrim-hero .overline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--accent);
+  margin-bottom: 22px;
+  letter-spacing: 0.12em;
+}
+.scrim-hero .overline:before {
+  content: "";
+  height: 2px;
+  width: 32px;
+  background: currentColor;
+}
+.scrim-hero h1 {
+  font: 700 clamp(78px, 8.9vw, 152px)/0.88 var(--display);
+  text-transform: uppercase;
+  color: var(--paper);
+  letter-spacing: -0.035em;
+}
+.scrim-hero h1 span {
+  color: var(--accent);
+}
+.hero-deck {
+  font-size: clamp(17px, 1.32vw, 21px);
+  line-height: 1.55;
+  max-width: min(39vw, 465px);
+  margin: 25px 0 30px;
+  color: #c8cccf;
+  text-wrap: pretty;
+}
+.home-actions,
+.home-actions a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 620;
+}
+.home-actions {
+  gap: 30px;
+}
+.home-actions .primary {
+  min-height: 50px;
+  padding: 0 23px;
+  gap: 22px;
+}
+.home-actions a:not(.primary):hover {
+  color: var(--accent);
+}
+.home-actions a:not(.primary) svg {
+  color: var(--muted);
+}
+.home-games {
+  padding: clamp(30px, 3vw, 54px) 0 clamp(42px, 5vw, 80px);
+}
+.home-games h2 {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 22px;
+}
+.home-games h2:after {
+  content: "";
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
+.public-games {
+  display: grid;
+  gap: clamp(12px, 1.3vw, 24px);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.public-games .print-tile,
+.game-placeholder {
+  height: auto;
+  aspect-ratio: 1.92;
+}
+.game-placeholder {
+  background: var(--panel);
+}
+.public-games .print-tile b {
+  font-size: clamp(25px, 2.7vw, 46px);
+}
+.public-games .print-tile svg {
+  width: 53%;
+}
+.public-games a > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: clamp(14px, 1.09vw, 17px);
+  font-weight: 630;
+  letter-spacing: -0.025em;
+  margin-top: 12px;
+}
+.public-games a > span svg {
+  color: var(--muted);
+}
+.public-games a:hover,
+.public-games a:hover span svg {
+  color: var(--accent);
+}
+.public-games a:hover .print-tile svg {
+  transform: translateX(6px);
+}
+.walkthrough {
+  padding: clamp(50px, 6vw, 105px) 0;
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: 0.85fr 1.15fr;
+  gap: 9%;
+  align-items: center;
+}
+.walkthrough h2 {
+  font: 700 clamp(50px, 4.8vw, 78px)/0.96 var(--display);
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+.walk-steps {
+  margin: 30px 0 24px;
+}
+.walk-steps > div {
+  border-bottom: 1px solid var(--line);
+}
+.walk-steps button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 18px;
+  text-align: left;
+  font-size: clamp(17px, 1.5vw, 22px);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  padding: 17px 0;
+  color: var(--muted);
+}
+.walk-steps button[aria-pressed="true"],
+.walk-steps button:hover {
+  color: var(--text);
+}
+.walk-steps .mono {
+  width: 18px;
+  font-size: 13px;
+  letter-spacing: 0;
+}
+.walk-steps button svg {
+  margin-left: auto;
+  visibility: hidden;
+}
+.walk-steps button[aria-pressed="true"] :is(.mono, svg) {
+  visibility: visible;
+  color: var(--accent);
+}
+.walk-steps p {
+  margin: -5px 0 20px 36px;
+  min-height: 4.8em;
+  color: #bdc5cc;
+  line-height: 1.6;
+  font-size: 16px;
+  max-width: 425px;
+}
+.practice-example {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: clamp(20px, 3vw, 50px);
+  background: var(--panel);
+  min-height: 440px;
+}
+.practice-example .overline {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+  margin-bottom: 25px;
+}
+.practice-example .overline span {
+  color: var(--accent);
+  margin: 0 8px;
+}
+.practice-example table {
+  width: 100%;
+  border-spacing: 4px;
+  border-collapse: separate;
+  table-layout: fixed;
+}
+.practice-example caption,
+.practice-example h3 {
+  text-align: left;
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  margin-bottom: 14px;
+}
+.practice-example th {
+  font-weight: 550;
+  text-align: left;
+  height: 25px;
+  font-size: 14px;
+}
+.practice-example th:first-child {
+  width: 19%;
+}
+.practice-example thead th {
+  font: 500 12px var(--mono);
+  color: var(--muted);
+}
+.practice-example thead th:not(:first-child) {
+  text-align: center;
+}
+.practice-example td {
+  border: none;
+}
+.practice-example .free {
+  background: #606849;
+}
+.practice-example .best {
+  background: var(--accent);
+}
+.practice-example .away {
+  background: var(--line);
+}
+.practice-example .preview-note {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--accent);
+  font-weight: 550;
+  margin-top: 20px;
+}
+.demo-booking {
+  padding: 16px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+.demo-booking > div + div {
+  text-align: right;
+}
+.demo-booking small {
+  display: block;
+}
+.demo-booking:nth-of-type(2) div + div small {
+  color: var(--accent);
+}
+.demo-confirmed {
+  border-left: 4px solid var(--accent);
+  padding: 28px 20px;
+  background: #282d26;
+  margin: 26px 0;
+}
+.demo-confirmed .mono {
+  color: var(--accent);
+}
+.demo-confirmed strong {
+  display: block;
+  font-size: clamp(20px, 2vw, 30px);
+  letter-spacing: -0.04em;
+  margin: 10px 0 4px;
+}
+@media (min-width: 1750px) {
+  .scrim-hero {
+    max-width: 2000px;
+    margin: auto;
+  }
+  .scrim-hero img {
+    mask-image: linear-gradient(90deg, transparent, #000 34%, #000 84%, transparent);
+  }
+}
+@media (max-width: 1130px) {
+  .public-games {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 25px;
+  }
+  .public-games .print-tile {
+    aspect-ratio: 2.55;
+  }
+  .public-games .print-tile b {
+    font-size: 5vw;
+  }
+  .walkthrough {
+    gap: 5%;
+  }
+}
+@media (max-width: 900px) {
+  .scrim-hero img {
+    width: 62% !important;
+    object-position: 42% center;
+  }
+  .hero-deck {
+    max-width: 43vw;
+    font-size: 16px;
+  }
+  .walkthrough {
+    gap: 32px;
+    grid-template-columns: 1fr 1.1fr;
+  }
+  .practice-example {
+    min-height: 390px;
+  }
+  .walk-steps p {
+    font-size: 15px;
+  }
+}
+@media (max-width: 740px) {
+  .scrim-hero .shell {
+    padding: clamp(168px, 52vw, 335px) 0 36px;
+  }
+  .scrim-hero img {
+    width: 100% !important;
+    height: min(83vw, 510px) !important;
+    object-position: center 30%;
+    mask-image: linear-gradient(#000 36%, #0005 67%, transparent 100%);
+  }
+  .scrim-hero .overline {
+    font-size: 10px;
+    margin-bottom: 12px;
+  }
+  .scrim-hero h1 {
+    font-size: clamp(56px, 16.4vw, 95px);
+  }
+  .hero-deck {
+    max-width: 390px;
+    margin: 18px 0 22px;
+    text-wrap: balance;
+  }
+  .home-actions {
+    gap: 22px;
+    flex-wrap: wrap;
+  }
+  .home-actions a {
+    font-size: 14px;
+    gap: 7px;
+  }
+  .home-actions .primary {
+    min-height: 46px;
+    padding: 0 16px;
+    gap: 15px;
+  }
+  .public-games {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 20px;
+  }
+  .public-games .print-tile {
+    aspect-ratio: 1.94;
+  }
+  .public-games .print-tile b {
+    font-size: 8vw;
+  }
+  .public-games a > span {
+    margin-top: 7px;
+  }
+  .public-games a > span svg {
+    width: 14px;
+  }
+  .walkthrough {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 40px 0;
+  }
+  .walk-steps {
+    margin: 14px 0;
+  }
+  .practice-example {
+    padding: 16px;
+    min-height: 375px;
+  }
+  .practice-example thead th {
+    font-size: 10px;
+  }
+  .practice-example th {
+    font-size: 12px;
+  }
+  .practice-example .overline {
+    font-size: 10px;
+  }
+}
+@media (max-width: 380px) {
+  .public-games a > span svg {
+    display: none;
+  }
+  .home-actions {
+    gap: 14px;
+  }
+  .home-actions .primary {
+    gap: 8px;
+    padding: 0 12px;
+  }
+}

@@ -197,6 +197,17 @@ function Settings({ user }: { user: User }) {
             </div>
             <small>Saved automatically on this device.</small>
           </div>
+          <div className="rule actions">
+            <Link className="link" href="/support">
+              Support
+            </Link>
+            <Link className="link" href="/privacy">
+              Privacy
+            </Link>
+            <Link className="link" href="/terms">
+              Terms
+            </Link>
+          </div>
           <div className="rule between">
             Backend status{" "}
             <span className="mono">

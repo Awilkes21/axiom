@@ -420,7 +420,7 @@ function Market({ team }: { team?: Team }) {
           </small>
         )}
         {!team && (
-          <Empty href={game ? "/games/" + game.slug : "/"} action="Create a team">
+          <Empty href={game ? "/games/" + game.slug : "/games"} action="Create a team">
             Join a team to request scrims.
           </Empty>
         )}

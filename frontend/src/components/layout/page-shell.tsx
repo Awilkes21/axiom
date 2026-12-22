@@ -8,6 +8,7 @@ import { setRealtimeTeamSubscriptions } from "@/lib/realtime/events";
 import { useRealtimeEvents } from "@/hooks/use-realtime-events";
 import { useRequest } from "@/hooks/use-request";
 import type { Game, Team, User } from "@/types/domain";
+import { PublicShell } from "./public-shell";
 import { LocalClock } from "./local-clock";
 import { Brand, Loading, Problem } from "@/components/ui";
 
@@ -30,12 +31,14 @@ const links = [
   ["/scrims/marketplace", "Find scrims"],
   ["/teams", "Teams"],
   ["/messages", "Messages"],
-  ["/", "Games"],
+  ["/games", "Games"],
 ];
 const preference = "axiom.team";
 export function PageShell({ children }: { children: ReactNode }) {
   const route = usePathname();
   if (route === "/login" || route === "/signup") return children;
+  if (["/", "/support", "/privacy", "/terms"].includes(route))
+    return <PublicShell>{children}</PublicShell>;
   return <WorkspaceShell>{children}</WorkspaceShell>;
 }
 function WorkspaceShell({ children }: { children: ReactNode }) {
@@ -59,7 +62,7 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     setSaved(Number(localStorage.getItem(preference)));
-    if (path !== "/" && profile.data && !signed)
+    if (profile.data && !signed)
       router.replace("/login?redirect=" + encodeURIComponent(path + window.location.search));
   }, [path, router, signed, profile.data]);
   useEffect(() => {
@@ -87,7 +90,7 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
     }
   }, [teamId, team?.id]);
   const game = games.find((g) => g.id === (title || team?.titleId));
-  if (profile.loading || (!profile.error && !signed && path !== "/")) return <Loading />;
+  if (profile.loading || (!profile.error && !signed)) return <Loading />;
   const user = profile.data?.user;
   function remember(id: number) {
     localStorage.setItem(preference, String(id));
@@ -96,11 +99,11 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
   function switchTeam(id: number) {
     remember(id);
     if (path.startsWith("/teams/")) router.push("/teams/" + id);
-    else if (path.startsWith("/games/") || path === "/") router.push("/dashboard");
+    else if (path.startsWith("/games/") || path === "/games") router.push("/dashboard");
     else router.push(path + "?teamId=" + id);
   }
   const loading = catalog.loading || profile.loading || memberships.loading;
-  const error = profile.error || memberships.error || (path !== "/" ? catalog.error : undefined);
+  const error = profile.error || memberships.error || catalog.error;
   function refresh() {
     memberships.refresh();
     profile.refresh();
@@ -112,65 +115,54 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
       </a>
       <header className="mast">
         <div className="shell">
-          <Brand href={signed ? "/dashboard" : "/"} />
-          {signed ? (
-            <>
-              <nav aria-label="Primary">
-                {links.map(([href, label]) => {
-                  const current =
-                    path === href ||
-                    (href === "/dashboard" && path === "/scrims") ||
-                    (href === "/teams" && path.startsWith("/teams/")) ||
-                    (href === "/" && path.startsWith("/games/"));
-                  return (
-                    <Link key={href} aria-current={current ? "page" : undefined} href={href}>
-                      {label}
-                    </Link>
-                  );
-                })}
-              </nav>
-              <div className="account">
-                {teams.length > 0 && (
-                  <label className="switch">
-                    <span>{team?.name ?? "Choose team"}</span>
-                    <ChevronDown />
-                    <select
-                      aria-label="Active team"
-                      value={team?.id ?? ""}
-                      onChange={(e) => switchTeam(+e.target.value)}
-                    >
-                      {!team && (
-                        <option value="" disabled>
-                          Choose team
-                        </option>
-                      )}
-                      {teams.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name} · {games.find((g) => g.id === t.titleId)?.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                <Link
-                  className="profile-link"
-                  aria-label={"Profile " + (user?.displayName?.slice(0, 2).toUpperCase() ?? "")}
-                  title={user?.displayName || "Profile"}
-                  href="/profile"
-                >
-                  {user?.displayName?.slice(0, 2).toUpperCase() || <UserRound />}
+          <Brand href="/dashboard" />
+          <nav aria-label="Primary">
+            {links.map(([href, label]) => {
+              const current =
+                path === href ||
+                (href === "/dashboard" && path === "/scrims") ||
+                (href === "/teams" && path.startsWith("/teams/")) ||
+                (href === "/games" && path.startsWith("/games/"));
+              return (
+                <Link key={href} aria-current={current ? "page" : undefined} href={href}>
+                  {label}
                 </Link>
-              </div>
-              <Realtime notify={tell} />
-            </>
-          ) : (
-            <div className="account">
-              <Link href="/login">Sign in</Link>
-              <Link className="primary" href="/signup">
-                Create account
-              </Link>
-            </div>
-          )}
+              );
+            })}
+          </nav>
+          <div className="account">
+            {teams.length > 0 && (
+              <label className="switch">
+                <span>{team?.name ?? "Choose team"}</span>
+                <ChevronDown />
+                <select
+                  aria-label="Active team"
+                  value={team?.id ?? ""}
+                  onChange={(e) => switchTeam(+e.target.value)}
+                >
+                  {!team && (
+                    <option value="" disabled>
+                      Choose team
+                    </option>
+                  )}
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} · {games.find((g) => g.id === t.titleId)?.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <Link
+              className="profile-link"
+              aria-label={"Profile " + (user?.displayName?.slice(0, 2).toUpperCase() ?? "")}
+              title={user?.displayName || "Profile"}
+              href="/profile"
+            >
+              {user?.displayName?.slice(0, 2).toUpperCase() || <UserRound />}
+            </Link>
+          </div>
+          <Realtime notify={tell} />
         </div>
       </header>
       <main className="shell" id="content">
@@ -185,12 +177,9 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
         ) : loading ? (
           <Loading />
         ) : (
-          <>
-            <Problem text={catalog.error} retry={catalog.refresh} />
-            <LocalClock key={user?.id} accountId={user?.id}>
-              {children}
-            </LocalClock>
-          </>
+          <LocalClock key={user?.id} accountId={user?.id}>
+            {children}
+          </LocalClock>
         )}
       </main>
       {notice && (

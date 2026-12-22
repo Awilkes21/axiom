@@ -1,0 +1,192 @@
+.public-site .guide {
+  max-width: 1140px;
+  padding-bottom: 80px;
+}
+.guide header {
+  padding: clamp(42px, 5vw, 80px) 0;
+  border-bottom: 1px solid var(--line);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.guide header::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 28%;
+  z-index: -1;
+  background: repeating-linear-gradient(117deg, #30362a 0 22px, transparent 22px 37px);
+  clip-path: polygon(50% 0, 100% 0, 100% 100%, 0 100%);
+}
+.guide header .overline {
+  color: var(--accent);
+}
+.guide h1 {
+  font: 700 clamp(50px, 7vw, 100px)/0.98 var(--display);
+  letter-spacing: -0.025em;
+  text-transform: uppercase;
+  margin: 15px 0 18px;
+}
+.guide header > p:last-child {
+  font-size: clamp(16px, 1.4vw, 19px);
+  color: #c5cacf;
+  max-width: min(68%, 690px);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.guide-columns {
+  display: grid;
+  grid-template-columns: minmax(205px, 26%) minmax(0, 730px);
+  gap: 8%;
+  padding-top: 50px;
+}
+.guide-index {
+  position: sticky;
+  top: 32px;
+}
+.guide-index ol {
+  list-style: none;
+  counter-reset: topics;
+  padding: 0;
+  margin: 14px 0 24px;
+}
+.guide-index li {
+  counter-increment: topics;
+}
+.guide-index li a {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 9px 0;
+  color: #c6ccd0;
+  font-size: 15px;
+  font-weight: 550;
+}
+.guide-index li a::before {
+  content: counter(topics, decimal-leading-zero);
+  color: var(--muted);
+  font: 500 12px var(--mono);
+}
+.guide-index li a:hover,
+.guide-index li a:hover::before {
+  color: var(--accent);
+}
+.guide section {
+  scroll-margin-top: 28px;
+  padding-bottom: 34px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 34px;
+}
+.guide section h2 {
+  font-size: clamp(23px, 2.25vw, 31px);
+  margin-bottom: 18px;
+}
+.guide section p {
+  font-size: 16px;
+  line-height: 1.7;
+  color: #c5cacf;
+}
+.guide section p + p {
+  margin-top: 14px;
+}
+.guide header p a,
+.guide section a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.guide header p a:hover,
+.guide section a:hover {
+  color: var(--text);
+}
+.guide section strong {
+  color: var(--text);
+  font-weight: 620;
+}
+.guide details + details {
+  border-top: 1px solid var(--line);
+}
+.guide summary {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 17px;
+  line-height: 1.4;
+  list-style: none;
+  margin: 0;
+  padding: 16px 0;
+  font-weight: 570;
+}
+.guide summary::-webkit-details-marker {
+  display: none;
+}
+.guide summary:after {
+  content: "+";
+  font: 500 19px var(--mono);
+  color: var(--accent);
+}
+.guide details[open] summary:after {
+  content: "−";
+}
+.guide summary:hover,
+.guide details[open] summary {
+  color: var(--accent);
+}
+.guide details p {
+  padding: 0 20px 20px 0;
+}
+.guide section:has(details) {
+  padding-bottom: 16px;
+}
+.guide section:has(details) h2 {
+  margin-bottom: 5px;
+}
+.guide .connection-test {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 18px;
+}
+.guide .connection-test p {
+  font-size: 15px;
+}
+@media (max-width: 800px) {
+  .guide-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    padding-top: 28px;
+  }
+  .guide header::after {
+    display: none;
+  }
+  .guide header > p:last-child {
+    max-width: 100%;
+  }
+  .guide-index {
+    position: static;
+  }
+  .guide-index ol {
+    display: flex;
+    gap: 8px 18px;
+    flex-wrap: wrap;
+    margin: 12px 0;
+  }
+  .guide-index li a {
+    display: block;
+    font-size: 14px;
+    padding: 4px 0;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .guide-index li a::before {
+    display: none;
+  }
+  .guide section p,
+  .guide summary {
+    font-size: 15px;
+  }
+}

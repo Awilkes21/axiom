@@ -1,0 +1,130 @@
+.public-site {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  --paper: #f1f2eb;
+}
+.public-site main {
+  flex: 1;
+}
+.public-site .brand {
+  margin: 0;
+}
+.public-site .shell {
+  width: min(88%, 1360px);
+}
+.public-header {
+  border-bottom: 1px solid var(--line);
+}
+.public-header .shell,
+.public-footer .shell,
+.public-actions,
+.public-footer .shell > div {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+.public-actions {
+  margin-left: auto;
+  font-weight: 620;
+}
+.public-header .shell {
+  min-height: 78px;
+}
+.public-header nav {
+  margin-left: clamp(6px, 4vw, 76px);
+  gap: clamp(18px, 2.8vw, 50px);
+}
+.public-header nav a {
+  color: #c5cacf;
+}
+.public-header nav a:hover,
+.public-footer a:hover,
+.public-actions a:not(.primary):hover {
+  color: var(--accent);
+}
+.public-header .primary {
+  min-height: 40px;
+}
+.public-footer {
+  border-top: 1px solid var(--line);
+}
+.public-footer .shell {
+  justify-content: space-between;
+  padding: 34px 0;
+}
+.public-footer .shell > div {
+  color: var(--muted);
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+@media (max-width: 900px) {
+  .public-site .shell {
+    width: 90%;
+  }
+  .public-header .shell {
+    min-height: 68px;
+    gap: 28px;
+    flex-wrap: wrap;
+  }
+  .public-header nav {
+    margin: 0;
+    order: initial;
+    width: auto;
+    gap: 18px;
+  }
+  .public-actions {
+    gap: 16px;
+  }
+}
+@media (max-width: 740px) {
+  .public-header .shell {
+    padding-top: 14px;
+    gap: 6px;
+  }
+  .public-header nav {
+    width: 100%;
+    order: 3;
+    justify-content: flex-start;
+    gap: 26px;
+  }
+  .public-header nav a {
+    min-height: 42px;
+    font-size: 13px;
+  }
+  .public-header .primary {
+    font-size: 13px;
+    min-height: 36px;
+    padding: 0 12px;
+  }
+  .public-header .primary svg {
+    display: none;
+  }
+  .public-actions {
+    font-size: 13px;
+  }
+  .public-footer .shell {
+    align-items: start;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .public-footer .shell > div {
+    gap: 10px 20px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 375px) {
+  .public-header .brand {
+    font-size: 17px;
+    gap: 5px;
+  }
+  .public-header .brand svg {
+    width: 24px;
+  }
+  .public-actions {
+    gap: 10px;
+  }
+  .public-header .primary {
+    padding: 0 7px;
+  }
+}

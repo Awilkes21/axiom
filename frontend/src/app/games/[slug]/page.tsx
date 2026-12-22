@@ -15,7 +15,7 @@ export default function GamePage() {
   const [create, open] = useState(false);
   if (!game)
     return (
-      <Empty href="/" action="Browse games">
+      <Empty href="/games" action="Browse games">
         Game not found.
       </Empty>
     );
@@ -23,7 +23,7 @@ export default function GamePage() {
     <>
       <div className="game-head">
         <div>
-          <Link href="/" className="overline">
+          <Link href="/games" className="overline">
             Games / {game.shortName || game.name}
           </Link>
           <h1>{game.name}</h1>

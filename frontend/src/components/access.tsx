@@ -228,6 +228,11 @@ export function Access({ signup = false }: { signup?: boolean }) {
               {signup ? "Sign in" : "Create account"}
             </Link>
           </p>
+          <div className="access-links">
+            <Link href="/support">Support</Link>
+            <Link href="/privacy">Privacy Policy</Link>
+            <Link href="/terms">Terms of Service</Link>
+          </div>
         </form>
       </div>
     </main>

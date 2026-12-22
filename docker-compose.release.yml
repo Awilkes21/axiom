@@ -78,6 +78,9 @@ services:
   frontend:
     <<: *app
     image: axiom/frontend:${RELEASE}
+    environment:
+      AXIOM_OPERATOR_NAME: ${AXIOM_OPERATOR_NAME:-}
+      AXIOM_SUPPORT_EMAIL: ${AXIOM_SUPPORT_EMAIL:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/login').then(r => process.exit(r.ok?0:1))"]
       interval: 10s

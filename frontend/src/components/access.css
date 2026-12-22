@@ -33,6 +33,18 @@
 .gateway h1 {
   margin-bottom: 6px;
 }
+.access-links {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.access-links a:hover {
+  color: var(--accent);
+}
 .signin-options {
   display: grid;
   gap: 10px;

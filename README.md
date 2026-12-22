@@ -42,6 +42,14 @@ For local Docker, the example values are enough to boot the stack. At minimum, c
 
 Local Compose binds published ports to loopback and supplies a shared development event token. For separate processes, set matching random values for `WS_EVENTS_TOKEN` and `WEBSOCKET_EVENTS_TOKEN`, point `MEMBERSHIPS_URL` to the API's internal `/teams` endpoint, and keep the publisher port private. A blank or short development JWT secret signs everyone out on restart.
 
+## Public site
+
+[Home](http://localhost:3001/), [Support](http://localhost:3001/support), [Privacy](http://localhost:3001/privacy) and [Terms](http://localhost:3001/terms) are available without signing in. Home uses the public game catalog and an illustrative practice schedule. The signed-in Games directory is at `/games`.
+
+Set `AXIOM_OPERATOR_NAME` and `AXIOM_SUPPORT_EMAIL` in `frontend/.env` for local development or in the release host’s private `.env`, then restart the frontend or recreate its container. These values are public. Blank fields are omitted. Without an email address the support page provides self-service help and a database readiness check. Scrim reports still use the in-app moderation queue.
+
+Before publishing, confirm the operator, monitored contact, retention periods, service providers and applicable privacy and contract requirements. Review the draft terms and privacy policy in `frontend/src/app` and update the revision date in `frontend/src/components/public-guide.tsx` when they change.
+
 ## Access and sign-in
 
 Run migrations before upgrading. Existing users sign in again once after this upgrade. New passwords require at least 15 characters and must fit within bcrypt's 72-byte limit. Existing passwords still work.

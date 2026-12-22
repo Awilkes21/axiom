@@ -83,7 +83,7 @@ export function Planner({ calendar = false }: { calendar?: boolean }) {
         <>
           <Title title="Schedule">{finder}</Title>
           <Invitations />
-          <Empty href={game ? "/games/" + game.slug : "/"} action="Create a team">
+          <Empty href={game ? "/games/" + game.slug : "/games"} action="Create a team">
             Join a team or create one to start scheduling.
           </Empty>
         </>

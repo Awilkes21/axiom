@@ -26,7 +26,7 @@ export default function Messages() {
   return team ? (
     <Inbox key={team.id + "-" + to} team={team} to={to} />
   ) : (
-    <Empty href="/" action="Create a team">
+    <Empty href="/games" action="Create a team">
       Join a team to start a conversation.
     </Empty>
   );

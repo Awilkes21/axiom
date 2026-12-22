@@ -4,6 +4,25 @@ import { randomUUID } from "node:crypto";
 import { io } from "socket.io-client";
 import test from "node:test";
 
+test("public pages render through the release proxy without a session or JavaScript", async () => {
+  for (const [path, marker] of [
+    ["/", "Supported games"],
+    ["/support", "Connection check"],
+    ["/privacy", "Information we collect"],
+    ["/terms", "Practice commitments"],
+  ]) {
+    const response = await fetch("http://nginx" + path, { redirect: "error" });
+    assert.equal(response.status, 200, path);
+    const html = await response.text();
+    const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1];
+    assert.ok(main?.includes(marker), path);
+    assert.equal(main.match(/<h1\b/g)?.length, 1, path);
+    for (const page of ["support", "privacy", "terms"]) {
+      assert.ok(html.includes('href="/' + page + '"'), page);
+    }
+  }
+});
+
 test("release proxy, authentication and team subscriptions", { timeout: 20000 }, async () => {
   const origin = "http://nginx";
   async function post(path, body, token) {
