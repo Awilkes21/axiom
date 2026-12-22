@@ -1,3 +1,4 @@
+import type { Enrollment } from "@/lib/identities";
 import { apiFetch } from "@/lib/api/client";
 import type {
   AccountSearchResult,
@@ -31,17 +32,22 @@ export function changeGoogleLink(currentPassword: string, credential?: string) {
   });
 }
 
-export function loginUser(email: string, password: string) {
+export function loginUser(email: string, password: string, connect?: Enrollment) {
   return apiFetch<{ user: User }>("/auth/login", {
     method: "POST",
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, connect }),
   });
 }
 
-export function signupUser(email: string, password: string, displayName?: string) {
+export function signupUser(
+  email: string,
+  password: string,
+  displayName?: string,
+  connect?: Enrollment,
+) {
   return apiFetch<{ user: User }>("/auth/signup", {
     method: "POST",
-    body: JSON.stringify({ email, password, displayName: displayName?.trim() || null }),
+    body: JSON.stringify({ email, password, connect, displayName: displayName?.trim() || null }),
   });
 }
 

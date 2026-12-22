@@ -1,5 +1,6 @@
 export type User = {
   moderator?: boolean;
+  identities?: import("@/lib/identities").Identity[];
   googleEnabled?: boolean;
   googleLinked?: boolean;
   hasPassword?: boolean;

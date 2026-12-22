@@ -1,0 +1,36 @@
+.connections h3 {
+  margin-bottom: 14px;
+}
+.connection {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.connection .between {
+  gap: 10px;
+}
+.connection strong {
+  font-size: 14px;
+  display: block;
+}
+.connection small {
+  display: block;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.connection .between > div {
+  min-width: 0;
+}
+.connection .between > button {
+  flex: none;
+  font-size: 13px;
+}
+.connection .connection-action {
+  padding-top: 14px;
+  gap: 12px;
+}
+.connection .google-option {
+  gap: 0;
+}
+.connection:last-child {
+  border-bottom: 1px solid var(--line);
+}

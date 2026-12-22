@@ -28,10 +28,51 @@
 }
 .gateway form {
   width: min(100%, 390px);
-  gap: 22px;
+  gap: 17px;
 }
 .gateway h1 {
-  margin-bottom: 10px;
+  margin-bottom: 6px;
+}
+.signin-options {
+  display: grid;
+  gap: 10px;
+}
+.signin-options:not(:has(> button, > details, .google-option:not([data-state="hidden"]))) {
+  display: contents;
+}
+.signin-options summary {
+  color: var(--muted);
+  text-align: center;
+  font-size: 14px;
+  padding: 8px;
+  margin: 0;
+}
+.signin-options details[open] summary {
+  margin-bottom: 6px;
+}
+.gateway .login-provider {
+  position: relative;
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 550;
+  justify-content: center;
+}
+.login-provider svg {
+  position: absolute;
+  right: 13px;
+  color: var(--muted);
+}
+.pending-link {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.pending-link p {
+  color: var(--muted);
 }
 .gateway input:not([type="checkbox"]) {
   background: var(--panel);
@@ -60,6 +101,6 @@
     display: none;
   }
   .gateway {
-    padding: 9vh 6%;
+    padding: clamp(24px, 6vh, 56px) 6%;
   }
 }

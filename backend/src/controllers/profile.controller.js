@@ -16,7 +16,9 @@ export async function getProfileHandler(req, res) {
     const db = req.app.locals.pool;
     const result = await db.query(
       `SELECT id, email, display_name, bio, timezone, discord_handle,
-         google_subject IS NOT NULL AS google_linked, password_hash IS NOT NULL AS has_password
+         google_subject IS NOT NULL AS google_linked, password_hash IS NOT NULL AS has_password,
+         (SELECT json_agg(json_build_object('provider',provider,'label',label,'connectedAt',connected_at)
+           ORDER BY connected_at) FROM account_identities WHERE account_id=accounts.id) AS identities
        FROM accounts
        WHERE id = $1`,
       [req.auth.accountId],
@@ -27,6 +29,7 @@ export async function getProfileHandler(req, res) {
     }
 
     const user = toUserDto(result.rows[0]);
+    if (result.rows[0].identities) user.identities = result.rows[0].identities;
     if (req.app.locals.google) user.googleEnabled = true;
     if (result.rows[0].google_linked) user.googleLinked = true;
     if (result.rows[0].has_password === false) user.hasPassword = false;

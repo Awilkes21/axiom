@@ -61,13 +61,17 @@ Both `POST /teams/:teamId/invitations` and the legacy `POST /teams/:teamId/membe
 
 Read the [release access checklist](ops/README.md#access-checklist) before deploying.
 
+## Connected accounts
+
+Players can sign in with a connected Google, Discord, Steam, Riot Games or Battle.net account. Open **Profile → Connected accounts** to manage links. Email and password access remains available. See the [provider setup and Riot application draft](docs/connected-accounts.md) for callback URLs, configuration and verification.
+
 ## Google sign-in
 
 Google sign-in is optional. When `GOOGLE_CLIENT_ID` is empty, Axiom hides the button and skips loading Google's browser script. Password sign-in remains available.
 
 1. In [Google Auth Platform](https://console.cloud.google.com/auth/clients), configure branding and the audience for your project. Add test users if the app is in testing. Create an OAuth client of type **Web application** using [Google’s setup guide](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
 2. Under **Authorized JavaScript origins**, register the exact origin players visit. For local development include `http://localhost` and `http://localhost:3001`. For a proxy, use its origin, including a nondefault port. Keep staging and production on separate clients. The popup returns the ID token to a JavaScript callback, so this flow needs only the client ID. Leave the client secret out of Axiom.
-3. Set `GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com` in `backend/.env` for local Compose or the host environment file for a release. Match `FRONTEND_ORIGIN` to the browser origin. Local Compose sets it from `LOCAL_ORIGIN`. Apply migration 035 and restart the API. For local Docker, use the following commands from the repository root.
+3. Set `GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com` in `backend/.env` for local Compose or the host environment file for a release. Match `FRONTEND_ORIGIN` to the browser origin. Local Compose sets it from `LOCAL_ORIGIN`. Apply migrations through 036 and restart the API. For local Docker, use the following commands from the repository root.
 
 ```sh
 docker compose run --rm --build backend npm run migrate
@@ -76,9 +80,9 @@ docker compose up -d --build --renew-anon-volumes backend frontend nginx
 
 Check **Continue with Google** on both sign-in and registration. A first sign-in creates an account with no public display name. Players can choose one in Profile. Google supplies identity only. Axiom issues its own session, retains the Google subject identifier and account email, and discards the credential. [Google’s ID-token verification guidance](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) explains why identity follows the subject identifier even if the email changes.
 
-- **Existing player** — Sign in with the Axiom password, open **Profile → Connect Google**, enter the current password and choose the Google account with the same email. Matching emails alone never merge accounts.
+- **Existing player** — Sign in with the Axiom password, open **Profile → Connected accounts → Connect Google**, enter the current password and choose the Google account with the same email. Matching emails alone never merge accounts.
 - **Google-only player** — Use **Profile → Add a password** and confirm with the connected Google account before changing email or disconnecting Google. API account deletion also accepts a fresh Google confirmation for Google-only accounts.
-- **Disconnect** — Use **Profile → Disconnect Google** and confirm the Axiom password. Connecting, disconnecting and changing credentials end current sessions on every device.
+- **Disconnect** — Use **Profile → Connected accounts → Disconnect Google** and confirm the Axiom password. Connecting, disconnecting and changing credentials end current sessions on every device.
 
 Before disabling Google sign-in or changing provider settings, ensure Google-only players have an alternative way to sign in. CI verifies signed fixtures with a local test certificate. Check the actual popup and origin registration on staging with a Google test user.
 

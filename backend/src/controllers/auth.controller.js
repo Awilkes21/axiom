@@ -1,3 +1,4 @@
+import { enroll } from "../services/identity.service.js";
 import bcrypt from "bcryptjs";
 import {
   toUserDto,
@@ -10,6 +11,7 @@ import { clearSession, respondWithSession } from "../services/sessions.js";
 import { randomUUID } from "node:crypto";
 
 const dummyHash = bcrypt.hashSync(randomUUID(), 12);
+const expired = { message: "This connection expired. Start again with your gaming account." };
 const duplicate = { message: "Email is already registered." };
 
 export async function signupHandler(req, res) {
@@ -28,6 +30,15 @@ export async function signupHandler(req, res) {
     ]);
     if (existing.rowCount) return res.status(409).json(duplicate);
     const hash = await bcrypt.hash(password, 12);
+    if (req.body.connect) {
+      const user = await enroll(req, res, {
+        email: address,
+        hash,
+        name: displayName?.trim() || null,
+      });
+      if (!user) return res.status(409).json(expired);
+      return await respondWithSession(req, res, toUserDto(user), hash, 201);
+    }
     const result = await db.query(
       `INSERT INTO accounts (email, password_hash, display_name)
        VALUES ($1, $2, $3)
@@ -36,7 +47,13 @@ export async function signupHandler(req, res) {
     );
     return await respondWithSession(req, res, toUserDto(result.rows[0]), hash, 201);
   } catch (error) {
-    if (error?.code === "23505") return res.status(409).json(duplicate);
+    if (error?.code === "23505") {
+      if (error.constraint?.startsWith("account_identities_"))
+        return res
+          .status(409)
+          .json({ message: "That provider account is already connected. Sign in again." });
+      return res.status(409).json(duplicate);
+    }
     return res.status(500).json({ message: "Internal server error." });
   }
 }
@@ -54,9 +71,21 @@ export async function loginHandler(req, res) {
     );
     const account = result.rows[0];
     const matches = await bcrypt.compare(password, account?.password_hash ?? dummyHash);
-    if (!matches || !account?.password_hash) return res.status(401).json({ message: "Invalid credentials." });
+    if (!matches || !account?.password_hash)
+      return res.status(401).json({ message: "Invalid credentials." });
+    if (req.body.connect) {
+      const linked = await enroll(req, res, {
+        accountId: account.id,
+        hash: account.password_hash,
+      });
+      if (!linked) return res.status(409).json(expired);
+    }
     return await respondWithSession(req, res, toUserDto(account), account.password_hash, 200);
-  } catch {
+  } catch (error) {
+    if (error?.code === "23505")
+      return res
+        .status(409)
+        .json({ message: "This account already has a connection for that provider." });
     return res.status(500).json({ message: "Internal server error." });
   }
 }

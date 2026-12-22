@@ -7,7 +7,8 @@ import { useAction } from "@/hooks/use-request";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useBackendHealth } from "@/hooks/use-backend-health";
 import { GoogleButton } from "@/components/google-button";
-import { updateCurrentUser, logout, changeGoogleLink } from "@/lib/api/endpoints";
+import { ConnectedAccounts } from "@/components/connected-accounts";
+import { updateCurrentUser, logout } from "@/lib/api/endpoints";
 import { Title, Problem } from "@/components/ui";
 import type { User } from "@/types/domain";
 
@@ -31,11 +32,8 @@ function Settings({ user }: { user: User }) {
   const [currentPassword, confirmWith] = useState("");
   const [password, write] = useState(""),
     [confirmation, retype] = useState("");
-  const [linkPassword, setLinkPassword] = useState("");
   const googleOnly = user.hasPassword === false;
-  const link = useAction();
-  const { busy: saving, error, run, fail } = useAction();
-  const busy = saving || link.busy;
+  const { busy, error, run, fail } = useAction();
   const changed = fields.filter((k) => values[k] !== (user[k] ?? ""));
   const sensitive = changed.includes("email") || !!password;
   function leave() {
@@ -178,63 +176,7 @@ function Settings({ user }: { user: User }) {
           )}
         </form>
         <aside className="panel stack">
-          {(user.googleEnabled || user.googleLinked) && (
-            <div className="stack">
-              <h3>{user.googleLinked ? "Google connected" : "Connect Google"}</h3>
-              {googleOnly ? (
-                <p className="muted">
-                  You sign in with Google. Add a password to change your email or disconnect
-                  Google.
-                </p>
-              ) : (
-                <details>
-                  <summary>
-                    {user.googleLinked ? "Disconnect Google" : "Use Google to sign in"}
-                  </summary>
-                  <div className="stack">
-                    {!user.googleLinked && <p>Choose the Google account for {user.email}.</p>}
-                    <label>
-                      Axiom password
-                      <input
-                        type="password"
-                        autoComplete="current-password"
-                        value={linkPassword}
-                        onChange={(e) => setLinkPassword(e.target.value)}
-                      />
-                    </label>
-                    <small>
-                      This change signs you out on all devices.
-                      {dirty && " Save your profile changes first."}
-                    </small>
-                    {user.googleLinked ? (
-                      <button
-                        type="button"
-                        className="secondary"
-                        disabled={!linkPassword || dirty || busy}
-                        onClick={() => void link.run(() => changeGoogleLink(linkPassword), leave)}
-                      >
-                        Disconnect Google
-                      </button>
-                    ) : (
-                      linkPassword &&
-                      !dirty && (
-                        <div className="google-connect">
-                          <GoogleButton
-                            purpose="link"
-                            disabled={busy}
-                            onCredential={(credential) =>
-                              link.run(() => changeGoogleLink(linkPassword, credential), leave)
-                            }
-                          />
-                        </div>
-                      )
-                    )}
-                    <Problem text={link.error} />
-                  </div>
-                </details>
-              )}
-            </div>
-          )}
+          <ConnectedAccounts user={user} dirty={dirty} leave={leave} />
           <div>
             <h3>Local time</h3>
             <p className="muted">Times follow this device’s time zone.</p>

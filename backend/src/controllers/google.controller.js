@@ -1,3 +1,4 @@
+import { linkedAccount } from "../services/identity.service.js";
 import { randomUUID } from "node:crypto";
 import { browserId, browserCookie, verifyGoogle } from "../services/google.service.js";
 import { clearSession, cookieOptions, respondWithSession } from "../services/sessions.js";
@@ -35,13 +36,7 @@ export async function googleSignIn(req, res) {
     if (!identity) return res.status(401).json(invalid);
     const db = req.app.locals.pool;
     // Do not publish a player's legal name or avatar from Google to a roster.
-    const find = async () =>
-      (
-        await db.query(
-          "SELECT id,email,display_name,bio,timezone,discord_handle FROM accounts WHERE google_subject=$1",
-          [identity.subject],
-        )
-      ).rows[0];
+    const find = () => linkedAccount(db, "google", identity.subject);
     let account = await find();
     let status = 200;
     if (!account) {
@@ -59,7 +54,10 @@ export async function googleSignIn(req, res) {
         message:
           "This email already has an Axiom account. Sign in with your password, then connect Google in Profile.",
       });
-    return await respondWithSession(req, res, toUserDto(account), null, status, identity.subject);
+    return await respondWithSession(req, res, toUserDto(account), null, status, {
+      provider: "google",
+      subject: identity.subject,
+    });
   } catch {
     return res.status(503).json(unavailable);
   }

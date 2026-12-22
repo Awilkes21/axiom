@@ -1,3 +1,4 @@
+import { providers, start, callback, disconnect } from "../controllers/identity.controller.js";
 import { Router } from "express";
 import { loginHandler, signupHandler, logoutHandler } from "../controllers/auth.controller.js";
 import { requireAuth } from "../middleware/requireAuth.js";
@@ -5,6 +6,12 @@ import { challenge, googleSignIn, changeGoogleLink } from "../controllers/google
 import { networkLimit, accountLimit, credentialLimit } from "../middleware/security.js";
 
 const router = Router();
+
+router.get("/auth/providers", providers);
+router.post("/auth/providers/:provider/start", networkLimit, start);
+router.post("/auth/providers/:provider/link", requireAuth, credentialLimit, start);
+router.delete("/auth/providers/:provider/link", requireAuth, credentialLimit, disconnect);
+router.get("/auth/providers/:provider/callback", networkLimit, callback);
 
 router.post("/auth/google/challenge", networkLimit, challenge);
 router.post("/auth/google", networkLimit, googleSignIn);

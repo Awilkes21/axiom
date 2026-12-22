@@ -120,9 +120,6 @@ export function GoogleButton({
           }}
         />
       )}
-      {purpose === "signin" && state !== "hidden" && (
-        <div className="google-divider">or use email</div>
-      )}
     </div>
   );
 }

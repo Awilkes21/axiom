@@ -1,13 +1,15 @@
 "use client";
-import { useState } from "react";
+import { beginProvider, getProviders, identityError, providerNames } from "@/lib/identities";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { Brand, Problem } from "@/components/ui";
-import { useAction } from "@/hooks/use-request";
+import { useProviderRedirect } from "@/hooks/use-provider-redirect";
+import { useAction, useRequest } from "@/hooks/use-request";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { GoogleButton } from "./google-button";
-import { loginUser, signupUser, googleSignIn } from "@/lib/api/endpoints";
+import { loginUser, signupUser, googleSignIn, getCurrentUser } from "@/lib/api/endpoints";
 import "./access.css";
 
 export function Access({ signup = false }: { signup?: boolean }) {
@@ -19,7 +21,54 @@ export function Access({ signup = false }: { signup?: boolean }) {
   const [email, update] = useState(""),
     [password, write] = useState(""),
     [name, edit] = useState("");
-  const { run, busy, error } = useAction();
+  const result = params.get("identity");
+  const enrolling = result === "enroll";
+  const providers = useRequest("providers-" + result, getProviders);
+  const pending = enrolling ? providers.data?.pending : null;
+  const connect = pending
+    ? { provider: pending.provider, reference: pending.reference }
+    : undefined;
+  const methods = providers.data?.available ?? [];
+  const games = methods.filter((key) => key !== "google" && key !== "discord");
+  const { leaving, visit } = useProviderRedirect();
+  const { run, busy: working, error, fail } = useAction();
+  const busy = working || leaving;
+  const other = new URLSearchParams();
+  if (redirect) other.set("redirect", safe);
+  const cancelSearch = other.size ? "?" + other : "";
+  if (enrolling) other.set("identity", "enroll");
+  useEffect(() => {
+    if (result === "linked") {
+      localStorage.removeItem("axiom.team");
+      localStorage.setItem("axiom.sessionChanged", String(Date.now()));
+    }
+    if (result !== "success") return;
+    let active = true;
+    void getCurrentUser().then(({ data }) => {
+      if (!active) return;
+      if (!data?.user) return fail("Please sign in again.");
+      localStorage.removeItem("axiom.jwt");
+      localStorage.setItem("axiom.sessionChanged", String(Date.now()));
+      router.replace(safe);
+    });
+    return () => {
+      active = false;
+    };
+  }, [result, safe, router, fail]);
+  function providerButton(key: string) {
+    return (
+      <button
+        key={key}
+        className="secondary login-provider"
+        type="button"
+        disabled={busy}
+        onClick={() => void run(() => beginProvider(key, safe), visit)}
+      >
+        Continue with {providerNames[key]}
+        <ArrowUpRight size={16} />
+      </button>
+    );
+  }
   useUnsavedChanges(!!(email || password || name) && !busy);
   function signedIn() {
     localStorage.removeItem("axiom.jwt");
@@ -49,21 +98,80 @@ export function Access({ signup = false }: { signup?: boolean }) {
           className="stack"
           onSubmit={(e) => {
             e.preventDefault();
+            if (enrolling && !connect) return;
             void run(
               () =>
                 signup
-                  ? signupUser(email.trim(), password, name.trim())
-                  : loginUser(email.trim(), password),
+                  ? signupUser(email.trim(), password, name.trim(), connect)
+                  : loginUser(email.trim(), password, connect),
               signedIn,
             );
           }}
         >
           <h1>{signup ? "Create account" : "Sign in"}</h1>
-          <GoogleButton
-            purpose="signin"
-            disabled={busy}
-            onCredential={(credential) => run(() => googleSignIn(credential), signedIn)}
-          />
+          {result === "linked" && (
+            <p role="status">Account connected. Sign in again to continue.</p>
+          )}
+          {result === "success" && !error && <small role="status">Signing in…</small>}
+          <Problem text={identityError(result)} />
+          <Problem text={providers.error} retry={providers.refresh} />
+          {enrolling ? (
+            <div className="pending-link">
+              {pending ? (
+                <>
+                  <strong>
+                    {providerNames[pending.provider]} verified
+                    {pending.label ? " · " + pending.label : ""}
+                  </strong>
+                  <p>
+                    {signup
+                      ? "Set up email and password access to finish creating your account."
+                      : "Enter your Axiom email and password to connect this account."}
+                  </p>
+                  {!signup && methods.includes("google") && (
+                    <p>
+                      Usually sign in with Google?{" "}
+                      <Link href={"/login" + cancelSearch} className="link">
+                        Sign in with Google first
+                      </Link>
+                      , then connect {providerNames[pending.provider]} in Profile.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p>
+                  {providers.loading
+                    ? "Checking connection…"
+                    : providers.error
+                      ? ""
+                      : "This connection expired. Please start again."}
+                </p>
+              )}
+              <Link href={"/login" + cancelSearch} className="link">
+                Use another method
+              </Link>
+            </div>
+          ) : (
+            <>
+              <div className="signin-options">
+                <GoogleButton
+                  purpose="signin"
+                  disabled={busy}
+                  onCredential={(credential) => run(() => googleSignIn(credential), signedIn)}
+                />
+                {methods.includes("discord") && providerButton("discord")}
+                {games.length === 1
+                  ? providerButton(games[0])
+                  : games.length > 1 && (
+                      <details>
+                        <summary>More sign-in options</summary>
+                        <div className="signin-options">{games.map(providerButton)}</div>
+                      </details>
+                    )}
+              </div>
+              {!!methods.length && <div className="google-divider">or use email</div>}
+            </>
+          )}
           {signup && (
             <label>
               Display name (optional)
@@ -99,18 +207,23 @@ export function Access({ signup = false }: { signup?: boolean }) {
             {signup && <small>Use at least 15 characters.</small>}
           </label>
           <Problem text={error} />
-          <button className="primary" disabled={busy}>
-            {busy ? "Please wait…" : signup ? "Create account" : "Sign in"}
+          <button className="primary" disabled={busy || (enrolling && !connect)}>
+            {busy
+              ? "Please wait…"
+              : connect
+                ? signup
+                  ? "Create account and connect"
+                  : "Sign in and connect"
+                : signup
+                  ? "Create account"
+                  : "Sign in"}
             <ArrowRight />
           </button>
           <p className="muted">
             {signup ? "Already have an account?" : "New to Axiom?"}{" "}
             <Link
               className="link"
-              href={
-                (signup ? "/login" : "/signup") +
-                (redirect ? "?redirect=" + encodeURIComponent(safe) : "")
-              }
+              href={(signup ? "/login" : "/signup") + (other.size ? "?" + other : "")}
             >
               {signup ? "Sign in" : "Create account"}
             </Link>

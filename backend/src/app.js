@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { configuredProviders } from "./services/identity-providers.js";
 import { googleProvider } from "./services/google.service.js";
 import { sessions } from "./services/sessions.js";
 import { browserSecurity } from "./middleware/security.js";
@@ -34,6 +35,8 @@ if (process.env.NODE_ENV === "production") {
 const app = express();
 
 app.locals.pool = pool;
+app.locals.frontendOrigin = FRONTEND_ORIGIN;
+app.locals.providers = configuredProviders(FRONTEND_ORIGIN);
 app.locals.google = googleProvider(process.env.GOOGLE_CLIENT_ID?.trim());
 app.locals.sessions = sessions;
 app.locals.jwtSecret =
