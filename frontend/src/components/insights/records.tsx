@@ -7,6 +7,7 @@ import { Empty } from "@/components/ui";
 import { day } from "@/lib/schedule";
 import { durationLabel, groupBy, logLabel, summary, type Session } from "@/lib/insights";
 import type { Discovery } from "@/lib/discovery";
+import { opponentRating } from "@/lib/reliability";
 import { LogEditor } from "./log-editor";
 
 export function Breakdown({
@@ -66,7 +67,8 @@ export function Breakdown({
             {shown.map(({ key, label, rows }) => {
               const stats = summary(rows);
               const rival = players && data?.teams.find((t) => t.id === Number(key));
-              const reviews = rival && rival.reviews;
+              const reviews = rival ? rival.reviews : null;
+              const rating = opponentRating(reviews);
               return (
                 <button
                   key={key}
@@ -85,8 +87,10 @@ export function Breakdown({
                     stats.losses +
                     " losses" +
                     (stats.average ? ", average place " + stats.average.toFixed(1) : "") +
-                    (reviews
-                      ? ", " +
+                    (reviews && rating
+                      ? ", rated " +
+                        rating +
+                        " out of 5, " +
                         reviews.recommend +
                         " of " +
                         reviews.total +
@@ -114,14 +118,15 @@ export function Breakdown({
                   <span data-label="Avg place">{stats.average?.toFixed(1) ?? "—"}</span>
                   <span>
                     {players ? (
-                      reviews ? (
+                      reviews && rating ? (
                         <>
                           <b>
-                            {reviews.recommend}/{reviews.total} recommend
+                            {rating}/5 · {reviews.total} reviews
                           </b>
                           <small>
-                            {reviews.punctual}/{reviews.total} on time · {reviews.communication}/
-                            {reviews.total} communicate clearly
+                            {reviews.recommend}/{reviews.total} recommend · {reviews.punctual}/
+                            {reviews.total} on time · {reviews.communication}/{reviews.total}{" "}
+                            communicate clearly
                           </small>
                         </>
                       ) : (

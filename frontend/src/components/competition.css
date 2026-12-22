@@ -1,9 +1,41 @@
-.review-summary summary {
+.rating-score {
   color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.review-summary {
+  max-width: 48ch;
+  justify-self: start;
+}
+.review-summary summary {
+  color: var(--text);
+  font-weight: 600;
   cursor: pointer;
 }
-.review-summary p {
-  margin-top: 6px;
+.review-summary summary:hover {
+  color: var(--accent);
+}
+.review-summary .rating-score {
+  font-size: 20px;
+  margin-inline: 4px;
+}
+.review-summary dl {
+  margin: 10px 0;
+  font-size: 14px;
+}
+.review-summary dl div {
+  display: flex;
+  justify-content: space-between;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.review-summary dd {
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  font-weight: 600;
+}
+.rating-line {
+  margin-top: 3px;
 }
 .competition {
   border-block: 1px solid var(--line);

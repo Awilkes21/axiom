@@ -3,6 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Star, Pencil } from "lucide-react";
 import { ReliabilityStats } from "./reliability";
+import { opponentRating } from "@/lib/reliability";
 import { useWorkspace } from "@/components/layout/page-shell";
 import { useClock } from "@/components/layout/local-clock";
 import { Modal, Problem, Loading } from "@/components/ui";
@@ -54,6 +55,54 @@ export function Favorite({
   );
 }
 
+export function TeamRating({
+  reviews,
+  compact = false,
+}: Pick<Club, "reviews"> & { compact?: boolean }) {
+  const rating = opponentRating(reviews);
+  if (!reviews || rating === null)
+    return compact ? null : <small>No rating yet · Requires three independent reviews</small>;
+  const score = <strong className="rating-score">{rating}/5</strong>;
+  const count = reviews.total + " reviews";
+  if (compact)
+    return (
+      <small className="rating-line">
+        {score} · {count}
+      </small>
+    );
+  return (
+    <details className="review-summary">
+      <summary>
+        Opponent rating {score} <small>· {count}</small>
+      </summary>
+      <dl>
+        <div>
+          <dt>Would scrim again</dt>
+          <dd>
+            {reviews.recommend}/{reviews.total}
+          </dd>
+        </div>
+        <div>
+          <dt>Ready on time</dt>
+          <dd>
+            {reviews.punctual}/{reviews.total}
+          </dd>
+        </div>
+        <div>
+          <dt>Clear communication</dt>
+          <dd>
+            {reviews.communication}/{reviews.total}
+          </dd>
+        </div>
+      </dl>
+      <small>
+        Each answer counts equally. Only the latest review per opponent counts, with one vote per
+        reviewer.
+      </small>
+    </details>
+  );
+}
+
 export function ProfileFacts({ club }: { club: Club }) {
   const { games } = useWorkspace();
   const extra = games
@@ -69,25 +118,6 @@ export function ProfileFacts({ club }: { club: Club }) {
   ];
   return (
     <dl className="profile-facts">
-      {club.reviews && (
-        <div>
-          <dt>Reviews</dt>
-          <dd>
-            <details className="review-summary">
-              <summary>
-                {club.reviews.recommend} of {club.reviews.total} would scrim again
-              </summary>
-              <p>
-                Ready on time · {club.reviews.punctual}/{club.reviews.total}
-              </p>
-              <p>
-                Clear communication · {club.reviews.communication}/{club.reviews.total}
-              </p>
-              <small>Latest reviews from distinct opponents.</small>
-            </details>
-          </dd>
-        </div>
-      )}
       {facts.map(
         ([label, value]) =>
           value && (
@@ -133,6 +163,7 @@ export function Competition({ team, manager }: { team: Team; manager: boolean })
           </button>
         )}
       </div>
+      <TeamRating reviews={club.reviews} />
       <ProfileFacts club={club} />
       <ReliabilityStats data={club.reliability} />
       {manager && !club.region && !club.level && (

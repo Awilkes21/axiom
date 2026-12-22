@@ -185,6 +185,19 @@ export default function Support() {
                 </p>
               </details>
               <details>
+                <summary>How is the opponent rating calculated?</summary>
+                <p>
+                  The rating gives equal weight to willingness to scrim again, punctuality and
+                  clear communication. Eight positive answers out of nine give a team 4.4 out of
+                  5. Select the rating on a team profile to see the breakdown.
+                </p>
+                <p>
+                  Ratings appear after three distinct opponents with different reviewers
+                  contribute. We use the latest review per opponent and one vote per reviewer.
+                  Reply times, cancellations, reports and results have no effect on the rating.
+                </p>
+              </details>
+              <details>
                 <summary>Can the other team read my notes?</summary>
                 <p>
                   Review notes stay with your team’s management. Review summaries appear only

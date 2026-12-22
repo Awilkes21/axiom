@@ -1,3 +1,16 @@
+import type { Summary } from "./feedback";
+
+// Only use the public, deduplicated opponent votes. Scheduling activity has
+// a different time window and isn't an additional vote.
+export function opponentRating(reviews?: Summary | null) {
+  if (!reviews || reviews.total < 3) return null;
+  const { recommend, punctual, communication, total } = reviews;
+  const positive = recommend + punctual + communication;
+  const possible = 3 * total;
+  const tenths = Math.round((50 * positive) / possible);
+  return (tenths / 10).toFixed(1);
+}
+
 export type Reliability = {
   responses: { requests: number; replies: number; medianSeconds: number | null } | null;
   bookings: { bookings: number; canceled: number } | null;

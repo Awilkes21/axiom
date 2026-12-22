@@ -35,7 +35,7 @@ import {
 } from "@/lib/practice";
 import { fit, compareFit, type HistoryEntry } from "@/lib/discovery";
 import { discover, getActivity } from "@/lib/api/discovery";
-import { Favorite, ProfileFacts } from "@/components/competition";
+import { Favorite, ProfileFacts, TeamRating } from "@/components/competition";
 import { ReliabilityStats } from "@/components/reliability";
 import { Partners, inspect } from "@/components/partners";
 import { History } from "@/components/history";
@@ -522,6 +522,7 @@ function Market({ team }: { team?: Team }) {
                         ? p.teamCount + "/" + p.format.teamCount + " teams"
                         : p.format.lineupSize + " per team"}
                     </small>
+                    {!mine && <TeamRating reviews={club?.reviews} compact />}
                   </span>
                   <span className="mono">
                     {blocked ? (
@@ -587,6 +588,7 @@ function Market({ team }: { team?: Team }) {
                   )}
                 </div>
               )}
+              {!mine && club?.reviews && <TeamRating reviews={club.reviews} />}
               {club?.reliability && <ReliabilityStats data={club.reliability} />}
               {club && (
                 <details className="opponent-facts">

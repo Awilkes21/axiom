@@ -149,6 +149,8 @@ Signed-in users can compare public teams under **Competitive profile** and **Fin
 
 ## Scrim reviews and reports
 
+The **opponent rating** is the share of positive answers across all three review questions multiplied by five, rounded to one decimal place. It uses the same independent, public votes as the breakdown. The review count accompanies the rating on profiles, in discovery and in Insights. Scheduling reliability, team strength and private results are separate.
+
 After applying `032_feedback.sql`, team managers and admins can open **Find scrims → My activity → History → Ended bookings**. Feedback is available after a confirmed booking's scheduled end. The booking verifies participation on the schedule. It does not prove attendance. Each eligible opponent in a multi-team lobby is listed separately. Managers who belong to both sides cannot submit or read that pair’s feedback.
 
 - **Team review** records willingness to scrim again, punctuality and communication. Managers can edit or remove a review. Notes stay within the reviewing team’s management. Profiles and discovery show only aggregate answers after three distinct opponents with distinct authors contribute. The most recent reviewed scrim per opponent counts, with one vote per author. Review summaries are independent of public scrim history.

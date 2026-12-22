@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ChevronRight, Star } from "lucide-react";
 import { useClock } from "@/components/layout/local-clock";
 import { Empty } from "@/components/ui";
-import { Favorite, ProfileFacts } from "./competition";
+import { Favorite, ProfileFacts, TeamRating } from "./competition";
 import { ReliabilityStats } from "./reliability";
 import { reliabilityLine } from "@/lib/reliability";
 import { day } from "@/lib/schedule";
@@ -106,6 +106,7 @@ export function Partners({
                   <small>
                     {[t.region, t.servers?.[0]].filter(Boolean).join(" · ") || t.format.name}
                   </small>
+                  <TeamRating reviews={t.reviews} compact />
                   {t.reliability && <small>{reliabilityLine(t.reliability)}</small>}
                 </span>
                 <span>
@@ -148,6 +149,7 @@ function PartnerDetail({ team, club, manager, refresh, invite }: Props & { club:
         <h2 className="grow">{club.name}</h2>
         {manager && <Favorite team={team} other={club} refresh={refresh} />}
       </div>
+      <TeamRating reviews={club.reviews} />
       <ReliabilityStats data={club.reliability} />
       <ProfileFacts club={club} />
       {club.history > 0 && (
