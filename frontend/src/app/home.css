@@ -7,7 +7,8 @@
 .scrim-hero img {
   z-index: -1;
   object-fit: cover;
-  object-position: 50% 40%;
+  object-position: center 74%;
+  filter: grayscale(100%) brightness(1.45) contrast(1.05);
   left: auto !important;
   width: min(64%, 1100px) !important;
   mask-image: linear-gradient(90deg, transparent 0%, #0004 10%, black 36%);
@@ -302,7 +303,7 @@
 @media (max-width: 900px) {
   .scrim-hero img {
     width: 62% !important;
-    object-position: 42% center;
+    object-position: center 82%;
   }
   .hero-deck {
     max-width: 43vw;
@@ -326,7 +327,7 @@
   .scrim-hero img {
     width: 100% !important;
     height: min(83vw, 510px) !important;
-    object-position: center 30%;
+    object-position: center 98%;
     mask-image: linear-gradient(#000 36%, #0005 67%, transparent 100%);
   }
   .scrim-hero .overline {

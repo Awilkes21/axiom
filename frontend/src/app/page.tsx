@@ -15,7 +15,7 @@ export default function Home() {
   return (
     <>
       <section className="scrim-hero">
-        <Image src="/practice.webp" alt="" fill priority unoptimized />
+        <Image src="/team-practice.jpg" alt="" fill priority unoptimized />
         <div className="shell">
           <p className="overline">Esports scrim scheduling</p>
           <h1>
