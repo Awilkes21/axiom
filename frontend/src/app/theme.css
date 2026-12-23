@@ -88,6 +88,11 @@
   display: none;
 }
 
+::view-transition-group(root) {
+  animation-duration: 180ms;
+  animation-timing-function: ease-in-out;
+}
+
 @media (max-width: 600px) {
   .mast .switch .team-name {
     max-width: 24vw;

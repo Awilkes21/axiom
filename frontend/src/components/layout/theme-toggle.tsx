@@ -6,6 +6,18 @@ import { darkByDefault, isLightMode, setLightMode, subscribeToTheme } from "@/li
 
 export function ThemeToggle() {
   const light = useSyncExternalStore(subscribeToTheme, isLightMode, darkByDefault);
+  function toggle() {
+    const update = () => setLightMode(!isLightMode());
+    if (
+      document.startViewTransition &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      document.startViewTransition(update);
+    } else {
+      update();
+    }
+  }
+
   return (
     <button
       type="button"
@@ -13,7 +25,7 @@ export function ThemeToggle() {
       aria-label="Light mode"
       aria-pressed={light}
       title={light ? "Switch to dark mode" : "Switch to light mode"}
-      onClick={() => setLightMode(!isLightMode())}
+      onClick={toggle}
     >
       <Sun aria-hidden="true" />
       <Moon aria-hidden="true" />
