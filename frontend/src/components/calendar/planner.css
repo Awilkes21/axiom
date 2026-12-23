@@ -18,7 +18,7 @@
   border: 1px solid var(--line);
   margin-left: -1px;
   text-align: left;
-  background: #181b1d;
+  background: var(--weekday-bg, #181b1d);
 }
 .week-strip > button:hover,
 .month button:hover,
@@ -26,7 +26,7 @@
   background: var(--raised);
 }
 .week-strip > button[aria-pressed="true"] {
-  background: #262b22;
+  background: var(--weekday-selected, #262b22);
   box-shadow: inset 0 3px var(--accent);
 }
 .day-label {
@@ -47,7 +47,7 @@
 }
 .bars i {
   flex: 1;
-  background: #687780;
+  background: var(--weekday-bar, #687780);
 }
 [aria-pressed="true"] .bars i {
   background: var(--accent);
@@ -55,7 +55,7 @@
 .fixture-count {
   font-size: 13px;
   font-weight: 520;
-  color: #b5bec4;
+  color: var(--weekday-text, #b5bec4);
 }
 [aria-pressed="true"] .fixture-count {
   color: var(--text);
@@ -85,7 +85,7 @@
   text-align: left;
 }
 .fixtures button[aria-pressed="true"] {
-  background: #202426;
+  background: var(--fixture-selected, #202426);
   box-shadow: inset 2px 0 var(--accent);
 }
 .fixtures time {
@@ -125,7 +125,7 @@
   width: 10px;
   height: 10px;
   margin-right: 8px;
-  background: #769860;
+  background: var(--available-swatch, #769860);
 }
 .roster-scroll {
   overflow: auto;
@@ -169,11 +169,11 @@
 }
 .member-line > .cell {
   display: block;
-  background: #25292c;
+  background: var(--slot-empty, #25292c);
   height: 25px;
 }
 .member-line > .cell[data-free="true"] {
-  background: #66835b;
+  background: var(--slot-available, #66835b);
 }
 .member-line > .cell[data-active="true"] {
   outline: 1px solid var(--accent);
@@ -218,12 +218,12 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
-  background: #2a362b;
-  color: #d0e7c4;
+  background: var(--fixture-confirmed-bg, #2a362b);
+  color: var(--fixture-confirmed-text, #d0e7c4);
   padding: 4px 6px;
 }
 .month button span.pending {
-  background: #392f23;
+  background: var(--fixture-pending-bg, #392f23);
   color: var(--amber);
 }
 .month button span.canceled {
@@ -254,17 +254,17 @@
   width: 100%;
   margin-bottom: 3px;
   font: 13px var(--mono);
-  background: #2b3035;
+  background: var(--painter-slot, #2b3035);
   min-height: 31px;
 }
 .painter button[aria-pressed="true"] {
-  background: #43582e;
-  color: #eaffc6;
+  background: var(--painter-available-bg, #43582e);
+  color: var(--painter-available-text, #eaffc6);
   box-shadow: inset 3px 0 var(--accent);
 }
 .painter button[data-answer="no"] {
-  background: #563539;
-  color: #ffdfdc;
+  background: var(--painter-unavailable-bg, #563539);
+  color: var(--painter-unavailable-text, #ffdfdc);
   box-shadow: inset 3px 0 var(--danger);
 }
 .answer-tools [data-answer]::before {
@@ -273,20 +273,20 @@
   margin-right: 6px;
   width: 8px;
   height: 8px;
-  background: #71777b;
+  background: var(--painter-clear-swatch, #71777b);
 }
 .answer-tools [data-answer="yes"]::before {
-  background: #8db572;
+  background: var(--painter-available-swatch, #8db572);
 }
 .answer-tools [data-answer="no"]::before {
   background: var(--danger);
 }
 .member-line > .cell[data-out="true"],
 .swatch.out {
-  background: linear-gradient(135deg, #553638 46%, #b87576 47%, #b87576 53%, #553638 54%);
+  background: linear-gradient(135deg, var(--unavailable-bg, #553638) 46%, var(--unavailable-stripe, #b87576) 47%, var(--unavailable-stripe, #b87576) 53%, var(--unavailable-bg, #553638) 54%);
 }
 .swatch.blank {
-  background: #323639;
+  background: var(--empty-slot-swatch, #323639);
 }
 .paint-actions {
   position: sticky;
@@ -424,7 +424,7 @@
     font-size: 0;
     height: 5px;
     padding: 0;
-    background: #9fc193;
+    background: var(--availability-accent, #9fc193);
   }
   .month button span.pending {
     background: var(--amber);

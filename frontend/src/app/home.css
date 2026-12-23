@@ -1,7 +1,7 @@
 .scrim-hero {
   position: relative;
   isolation: isolate;
-  background: #0b0c0d;
+  background: var(--hero-bg, #0b0c0d);
   border-bottom: 1px solid var(--line);
 }
 .scrim-hero img {
@@ -44,7 +44,7 @@
   line-height: 1.55;
   max-width: min(39vw, 465px);
   margin: 25px 0 30px;
-  color: #c8cccf;
+  color: var(--hero-description, #c8cccf);
   text-wrap: pretty;
 }
 .home-actions,
@@ -174,7 +174,7 @@
 .walk-steps p {
   margin: -5px 0 20px 36px;
   min-height: 4.8em;
-  color: #bdc5cc;
+  color: var(--secondary-text, #bdc5cc);
   line-height: 1.6;
   font-size: 16px;
   max-width: 425px;
@@ -229,7 +229,7 @@
   border: none;
 }
 .practice-example .free {
-  background: #606849;
+  background: var(--demo-open, #606849);
 }
 .practice-example .best {
   background: var(--accent);
@@ -264,7 +264,7 @@
 .demo-confirmed {
   border-left: 4px solid var(--accent);
   padding: 28px 20px;
-  background: #282d26;
+  background: var(--demo-confirmed, #282d26);
   margin: 26px 0;
 }
 .demo-confirmed .mono {

@@ -1,0 +1,103 @@
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f1e7;
+  --panel: #fffdf7;
+  --raised: #e9e6db;
+  --text: #242b25;
+  --muted: #536057;
+  --line: #d0d3c7;
+  --edge: #7a8577;
+  --accent: #22583f;
+  --ink: #fcfff8;
+  --danger: #9a2941;
+  --amber: #79500a;
+
+  /* Shared controls and feedback */
+  --monogram-text: #3c5043;
+  --monogram-bg: #e5eadd;
+  --accent-hover: #183f2f;
+  --danger-border: #ad6a78;
+  --danger-hover: #ffe7eb;
+  --edge-hover: #5a6d5e;
+  --success: #2c6347;
+  --placeholder: #596656;
+  --dialog-backdrop: #161d17a0;
+  --error-bg: #f8e1e5;
+  --toast-bg: #243b2e;
+  --toast-text: #f5fff4;
+  --toast-hover: #385742;
+
+  /* Schedule and availability */
+  --weekday-bg: #fcfaf2;
+  --weekday-selected: #e0eadc;
+  --weekday-bar: #718073;
+  --weekday-text: #4e5e53;
+  --fixture-selected: #e6eddf;
+  --available-swatch: #39734e;
+  --slot-empty: #e7e8dc;
+  --slot-available: #5a8b67;
+  --fixture-confirmed-bg: #dceada;
+  --fixture-confirmed-text: #265339;
+  --fixture-pending-bg: #f4e9cf;
+  --painter-slot: #ecebe2;
+  --painter-available-bg: #d7ead8;
+  --painter-available-text: #225439;
+  --painter-unavailable-bg: #f7dee3;
+  --painter-unavailable-text: #8c2339;
+  --painter-clear-swatch: #768176;
+  --painter-available-swatch: #4b805d;
+  --unavailable-bg: #f4dce0;
+  --unavailable-stripe: #b56777;
+  --empty-slot-swatch: #bac4b8;
+  --availability-accent: #367549;
+
+  /* Public pages, onboarding and practice previews */
+  --hero-bg: #17231b;
+  --hero-description: #dadccb;
+  --secondary-text: #45554a;
+  --demo-open: #8ba88c;
+  --demo-confirmed: #e4ece0;
+  --access-panel: #e6ebdd;
+  --practice-selection: #e4ecdf;
+  --coverage-cell: #c3ccbf;
+  --coverage-available: #529267;
+  --game-mark-bg: #dfe9dc;
+  --hero-heading: #faf3dd;
+  --public-copy: #47574b;
+  --guide-stripe: #e0e7d9;
+}
+
+:root[data-theme="light"] .scrim-hero {
+  --accent: #bee0c4;
+  --accent-hover: #d8edd7;
+  --ink: #183021;
+  --muted: #c1cfc2;
+  color: var(--paper);
+}
+
+.theme-toggle.icon {
+  width: 36px;
+  min-height: 36px;
+  color: var(--muted);
+}
+.theme-toggle.icon:hover {
+  color: var(--accent);
+}
+:root:not([data-theme="light"]) .theme-toggle .lucide-moon,
+:root[data-theme="light"] .theme-toggle .lucide-sun {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .mast .switch .team-name {
+    max-width: 24vw;
+  }
+}
+@media (max-width: 405px) {
+  .public-actions {
+    gap: 9px;
+  }
+  .public-actions .theme-toggle {
+    width: 30px;
+  }
+}

@@ -17,7 +17,7 @@
   bottom: 0;
   width: 28%;
   z-index: -1;
-  background: repeating-linear-gradient(117deg, #30362a 0 22px, transparent 22px 37px);
+  background: repeating-linear-gradient(117deg, var(--guide-stripe, #30362a) 0 22px, transparent 22px 37px);
   clip-path: polygon(50% 0, 100% 0, 100% 100%, 0 100%);
 }
 .guide header .overline {
@@ -31,7 +31,7 @@
 }
 .guide header > p:last-child {
   font-size: clamp(16px, 1.4vw, 19px);
-  color: #c5cacf;
+  color: var(--public-copy, #c5cacf);
   max-width: min(68%, 690px);
   line-height: 1.55;
   text-wrap: pretty;
@@ -60,7 +60,7 @@
   align-items: baseline;
   gap: 14px;
   padding: 9px 0;
-  color: #c6ccd0;
+  color: var(--secondary-text, #c6ccd0);
   font-size: 15px;
   font-weight: 550;
 }
@@ -86,7 +86,7 @@
 .guide section p {
   font-size: 16px;
   line-height: 1.7;
-  color: #c5cacf;
+  color: var(--public-copy, #c5cacf);
 }
 .guide section p + p {
   margin-top: 14px;

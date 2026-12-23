@@ -65,7 +65,7 @@
 }
 .window-row[aria-pressed="true"] {
   box-shadow: inset 3px 0 var(--accent);
-  background: #232820;
+  background: var(--practice-selection, #232820);
 }
 .window-row[aria-pressed="true"] time {
   color: var(--accent);
@@ -106,10 +106,10 @@ button.window-row:hover {
 .starter-meter i {
   width: 6px;
   height: 15px;
-  background: #455057;
+  background: var(--coverage-cell, #455057);
 }
 .starter-meter i[data-present="true"] {
-  background: #a9cb91;
+  background: var(--coverage-available, #a9cb91);
 }
 .window-row[aria-pressed="true"] .starter-meter i[data-present="true"] {
   background: var(--accent);

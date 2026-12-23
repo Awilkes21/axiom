@@ -253,9 +253,9 @@ nav a[aria-current]:after {
   display: inline-grid;
   place-items: center;
   border-radius: 3px;
-  color: #d5dadd;
+  color: var(--monogram-text, #d5dadd);
   font-family: var(--mono);
-  background: #272d31;
+  background: var(--monogram-bg, #272d31);
 }
 .profile-link:hover,
 .switch:hover {
@@ -352,7 +352,7 @@ main.shell {
   background: var(--accent);
 }
 .primary:not(:disabled):hover {
-  background: #edfc9f;
+  background: var(--accent-hover, #edfc9f);
 }
 .secondary,
 .pager button {
@@ -362,16 +362,16 @@ main.shell {
 }
 .danger {
   color: var(--danger);
-  border-color: #774944;
+  border-color: var(--danger-border, #774944);
 }
 .danger:not(:disabled):hover {
-  background: #402122;
+  background: var(--danger-hover, #402122);
 }
 .secondary:not(:disabled):hover,
 .pager button:hover,
 .icon:hover {
   background: var(--raised);
-  border-color: #687076;
+  border-color: var(--edge-hover, #687076);
 }
 .icon {
   width: 40px;
@@ -442,7 +442,7 @@ main.shell {
 .status.confirmed,
 .status.open,
 .status.accepted {
-  color: #b4d59f;
+  color: var(--success, #b4d59f);
 }
 .status.canceled,
 .status.rejected {
@@ -475,7 +475,7 @@ textarea {
 }
 input::placeholder,
 textarea::placeholder {
-  color: #949da6;
+  color: var(--placeholder, #949da6);
 }
 input[type="checkbox"] {
   accent-color: var(--accent);
@@ -524,7 +524,7 @@ dialog.wide {
   flex-wrap: nowrap;
 }
 dialog::backdrop {
-  background: #05070ac9;
+  background: var(--dialog-backdrop, #05070ac9);
 }
 body:has(dialog[open]) {
   overflow: hidden;
@@ -540,7 +540,7 @@ body:has(dialog[open]) {
 }
 .problem {
   color: var(--danger);
-  background: #351f21;
+  background: var(--error-bg, #351f21);
   border-left: 2px solid currentColor;
 }
 .problem button {
@@ -553,8 +553,8 @@ body:has(dialog[open]) {
   max-width: 92vw;
   padding: 6px 8px 6px 18px;
   z-index: 10;
-  background: #eef1e6;
-  color: #181a17;
+  background: var(--toast-bg, #eef1e6);
+  color: var(--toast-text, #181a17);
   box-shadow: 0 5px 22px #0005;
   flex-wrap: nowrap;
   font-weight: 580;
@@ -563,7 +563,7 @@ body:has(dialog[open]) {
   color: inherit;
 }
 .toast button:hover {
-  background: #d0d6c7;
+  background: var(--toast-hover, #d0d6c7);
 }
 .empty,
 .loading {

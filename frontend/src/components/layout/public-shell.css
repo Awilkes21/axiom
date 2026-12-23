@@ -2,7 +2,7 @@
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  --paper: #f1f2eb;
+  --paper: var(--hero-heading, #f1f2eb);
 }
 .public-site main {
   flex: 1;
@@ -36,7 +36,7 @@
   gap: clamp(18px, 2.8vw, 50px);
 }
 .public-header nav a {
-  color: #c5cacf;
+  color: var(--public-copy, #c5cacf);
 }
 .public-header nav a:hover,
 .public-footer a:hover,

@@ -12,6 +12,7 @@ import { PublicShell } from "./public-shell";
 import { Pictures, Avatar } from "../pictures";
 import { GameIcon, gameOptionStyle } from "../game-icon";
 import { LocalClock } from "./local-clock";
+import { ThemeToggle } from "./theme-toggle";
 import { Brand, Loading, Problem } from "@/components/ui";
 
 type Workspace = {
@@ -170,6 +171,7 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
                   </select>
                 </label>
               )}
+              <ThemeToggle />
               <Link
                 className="profile-link"
                 aria-label={"Profile " + (user?.displayName?.slice(0, 2).toUpperCase() ?? "")}

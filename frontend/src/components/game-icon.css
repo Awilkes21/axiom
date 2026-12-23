@@ -108,7 +108,7 @@
 }
 .game-choice label:has(:checked) {
   border-color: var(--accent);
-  background: #282d21;
+  background: var(--game-mark-bg, #282d21);
   color: var(--accent);
 }
 .game-choice label:has(:focus-visible) {

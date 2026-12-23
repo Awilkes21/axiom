@@ -76,7 +76,7 @@
   line-height: 1.55;
   white-space: pre-wrap;
   margin-top: 6px;
-  color: #d3d9dc;
+  color: var(--secondary-text, #d3d9dc);
   overflow-wrap: anywhere;
 }
 .listing-details a.inline:hover h2 {

@@ -8,6 +8,7 @@ import { Brand } from "@/components/ui";
 import { useRequest } from "@/hooks/use-request";
 import type { User } from "@/types/domain";
 import { getCurrentUser } from "@/lib/api/endpoints";
+import { ThemeToggle } from "./theme-toggle";
 import "./public-shell.css";
 
 const SignedIn = createContext(false);
@@ -35,6 +36,7 @@ export function PublicShell({ children }: { children: ReactNode }) {
               </Link>
             </nav>
             <div className="public-actions">
+              <ThemeToggle />
               <Link href={signed ? "/profile" : "/login"}>{signed ? "Profile" : "Sign in"}</Link>
               <Link className="primary" href={signed ? "/dashboard" : "/signup"}>
                 {signed ? "Open schedule" : "Create account"} <ArrowUpRight />

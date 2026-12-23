@@ -4,13 +4,18 @@
   min-height: 100dvh;
 }
 .access aside {
-  background: #202522;
+  background: var(--access-panel, #202522);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 36px;
   padding: 6vw 5vw 0;
   overflow: hidden;
+}
+.access-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 .access h2 {
   font: 700 clamp(70px, 8vw, 150px)/0.89 var(--display);
@@ -109,8 +114,11 @@
     padding: 22px 6% 12px;
     background: none;
   }
-  .access aside > div {
+  .access aside > div:not(.access-brand) {
     display: none;
+  }
+  .access-brand .brand {
+    margin-bottom: 0;
   }
   .gateway {
     padding: clamp(24px, 6vh, 56px) 6%;

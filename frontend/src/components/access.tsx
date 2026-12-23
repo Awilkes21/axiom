@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { Brand, Problem } from "@/components/ui";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { useProviderRedirect } from "@/hooks/use-provider-redirect";
 import { useAction, useRequest } from "@/hooks/use-request";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
@@ -78,7 +79,10 @@ export function Access({ signup = false }: { signup?: boolean }) {
   return (
     <main className="access">
       <aside>
-        <Brand />
+        <div className="access-brand">
+          <Brand />
+          <ThemeToggle />
+        </div>
         <div>
           <p className="overline">Axiom / Team practice</p>
           <h2>
