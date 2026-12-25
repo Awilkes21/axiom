@@ -4,16 +4,20 @@ import Link from "next/link";
 import { ArrowDown, ArrowRight, ArrowUpRight } from "lucide-react";
 import { getGames } from "@/lib/api/endpoints";
 import { useRequest } from "@/hooks/use-request";
-import { usePublicSession } from "./layout/public-shell";
+import { usePublicDemo, usePublicSession } from "./layout/public-shell";
 import { GameArt } from "./game-art";
 import { Problem, Empty } from "./ui";
 
 export function StartPractice() {
   const signed = usePublicSession();
+  const demoTeam = usePublicDemo();
   return (
     <div className="home-actions">
-      <Link className="primary" href={signed ? "/scrims/marketplace" : "/signup"}>
-        {signed ? "Find scrims" : "Get started"} <ArrowRight />
+      <Link
+        className="primary"
+        href={demoTeam ? "/dashboard?teamId=" + demoTeam : signed ? "/scrims/marketplace" : "/signup"}
+      >
+        {demoTeam ? "Try demo" : signed ? "Find scrims" : "Get started"} <ArrowRight />
       </Link>
       <a href="#how-it-works">
         How it works <ArrowDown />

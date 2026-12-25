@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Check, ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { usePublicSession } from "./layout/public-shell";
+import { usePublicDemo, usePublicSession } from "./layout/public-shell";
 
 const steps = [
   [
@@ -96,6 +96,7 @@ function Booking() {
 export function PracticePreview() {
   const [active, select] = useState(0);
   const signed = usePublicSession();
+  const demoTeam = usePublicDemo();
   return (
     <section className="shell walkthrough" id="how-it-works">
       <div>
@@ -117,8 +118,8 @@ export function PracticePreview() {
             </div>
           ))}
         </div>
-        <Link className="link" href={signed ? "/dashboard" : "/signup"}>
-          {signed ? "Open schedule" : "Create account"}
+        <Link className="link" href={demoTeam ? "/dashboard?teamId=" + demoTeam : signed ? "/dashboard" : "/signup"}>
+          {demoTeam ? "Try demo" : signed ? "Open schedule" : "Create account"}
           <ArrowRight />
         </Link>
       </div>

@@ -6,6 +6,7 @@ import { configuredProviders } from "./services/identity-providers.js";
 import { googleProvider } from "./services/google.service.js";
 import { sessions } from "./services/sessions.js";
 import { browserSecurity } from "./middleware/security.js";
+import { portfolioReadOnly } from "./middleware/portfolio-demo.js";
 import express from "express";
 import discordRoutes from "./routes/discord.routes.js";
 import cors from "cors";
@@ -36,12 +37,13 @@ if (process.env.NODE_ENV === "production") {
 }
 
 const app = express();
+app.locals.portfolioDemo = process.env.AXIOM_PORTFOLIO_DEMO === "true";
 
 app.locals.pool = pool;
 app.locals.pictures = postgresPictures;
 app.locals.frontendOrigin = FRONTEND_ORIGIN;
-app.locals.providers = configuredProviders(FRONTEND_ORIGIN);
-app.locals.google = googleProvider(process.env.GOOGLE_CLIENT_ID?.trim());
+app.locals.providers = app.locals.portfolioDemo ? new Map() : configuredProviders(FRONTEND_ORIGIN);
+app.locals.google = app.locals.portfolioDemo ? null : googleProvider(process.env.GOOGLE_CLIENT_ID?.trim());
 app.locals.sessions = sessions;
 app.locals.jwtSecret =
   configured?.trim().length >= 32 ? configured : randomBytes(32).toString("hex");
@@ -56,6 +58,7 @@ app.use(
     credentials: true,
   }),
 );
+if (app.locals.portfolioDemo) app.use(portfolioReadOnly);
 app.use(express.json());
 
 app.use(systemRoutes);

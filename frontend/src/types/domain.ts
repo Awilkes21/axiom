@@ -1,4 +1,6 @@
 export type User = {
+  demoTeamId?: number;
+  demoBooking?: { id: number; start: string };
   moderator?: boolean;
   identities?: import("@/lib/identities").Identity[];
   googleEnabled?: boolean;

@@ -118,6 +118,7 @@ function Market({ team }: { team?: Team }) {
   );
   const details = useRequest(team ? String(team.id) : null, () => getTeamDetails(team!.id));
   const manager = manages(details.data?.members.find((m) => m.accountId === user?.id)?.role);
+  const canEdit = manager && !user?.demoTeamId;
   const ranked = tab === "Recommended";
   const activity = manager && tab === "My activity";
   const mine = activity && queue === "My postings";
@@ -269,7 +270,7 @@ function Market({ team }: { team?: Team }) {
         title="Find scrims"
         hint={(team ? team.name + " / " : "") + (game?.name ?? "All games")}
       >
-        {manager && (
+        {canEdit && (
           <button className="primary" onClick={() => open({})}>
             <Plus /> Post opening
           </button>
@@ -447,7 +448,7 @@ function Market({ team }: { team?: Team }) {
         ) : partners && team ? (
           <Partners
             team={team}
-            manager={manager}
+            manager={canEdit}
             teams={(discovery.data?.teams ?? []).filter((t) =>
               matchesPreferences({ ...prefs, shared: false, favorites: false }, t),
             )}
@@ -561,7 +562,7 @@ function Market({ team }: { team?: Team }) {
                     selected.hostTeamName
                   )}
                 </h2>
-                {manager && team && club && (
+                {canEdit && team && club && (
                   <Favorite team={team} other={club} refresh={discovery.refresh} />
                 )}
               </div>
@@ -659,7 +660,7 @@ function Market({ team }: { team?: Team }) {
                   {matchName(clash)} at {time(clash.scheduledAt)}.
                 </p>
               )}
-              {manager && team ? (
+              {canEdit && team ? (
                 mine ? (
                   <Applicants
                     pending={
@@ -693,7 +694,7 @@ function Market({ team }: { team?: Team }) {
                     refresh={refresh}
                   />
                 )
-              ) : (
+              ) : user?.demoTeamId ? null : (
                 <p className="muted">Only managers and admins can request scrims.</p>
               )}
               {team && !mine && (

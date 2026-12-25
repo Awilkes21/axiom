@@ -1,7 +1,9 @@
 import jwt from "jsonwebtoken";
 import { readSession } from "../services/sessions.js";
+import { portfolioViewer } from "./portfolio-demo.js";
 
 export async function requireAuth(req, res, next) {
+  if (req.app.locals.portfolioDemo) return portfolioViewer(req, res, next);
   const authorization = req.get("Authorization");
   const token = authorization ? /^Bearer (\S+)$/.exec(authorization)?.[1] : readSession(req);
   if (!token) {

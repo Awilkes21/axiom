@@ -33,7 +33,17 @@ export async function getProfileHandler(req, res) {
     if (req.app.locals.google) user.googleEnabled = true;
     if (result.rows[0].google_linked) user.googleLinked = true;
     if (result.rows[0].has_password === false) user.hasPassword = false;
-    if (isModerator(user.id)) user.moderator = true;
+    if (req.auth.demoTeamId) {
+      user.demoTeamId = req.auth.demoTeamId;
+      const { rows: [booking] } = await db.query(
+        `SELECT s.id,s.scheduled_at AS start
+         FROM scrims s JOIN scrim_participants p ON p.scrim_id=s.id
+         WHERE p.team_id=$1 AND s.status='confirmed' AND s.scheduled_at>now() AT TIME ZONE 'UTC'
+         ORDER BY s.scheduled_at,s.id LIMIT 1`,
+        [user.demoTeamId],
+      );
+      if (booking) user.demoBooking = booking;
+    } else if (isModerator(user.id)) user.moderator = true;
     return res.status(200).json({ user });
   } catch (error) {
     console.error("Fetch profile failed:", error?.code ?? "unexpected");

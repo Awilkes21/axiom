@@ -13,7 +13,7 @@ app.listen(PORT, async () => {
   logger.info("Backend server started", { port: Number(PORT) });
 
   try {
-    startDiscordWorker(pool);
+    if (!app.locals.portfolioDemo) startDiscordWorker(pool);
     const res = await pool.query("SELECT NOW()");
     logger.info("Connected to Postgres", { databaseTime: res.rows[0].now });
   } catch (err) {

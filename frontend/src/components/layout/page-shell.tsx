@@ -13,6 +13,7 @@ import { Pictures, Avatar } from "../pictures";
 import { GameIcon, gameOptionStyle } from "../game-icon";
 import { LocalClock } from "./local-clock";
 import { ThemeToggle } from "./theme-toggle";
+import { PortfolioGuide } from "./portfolio-guide";
 import { Brand, Loading, Problem } from "@/components/ui";
 
 type Workspace = {
@@ -85,7 +86,10 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
     : Number(params.get("teamId"));
   const choices = title ? teams.filter((t) => t.titleId === title) : teams;
   const team =
-    choices.find((t) => t.id === teamId) ?? choices.find((t) => t.id === saved) ?? choices[0];
+    choices.find((t) => t.id === teamId) ??
+    choices.find((t) => t.id === saved) ??
+    choices.find((t) => t.id === profile.data?.user?.demoTeamId) ??
+    choices[0];
   useEffect(() => {
     if (teamId && team?.id === teamId) {
       localStorage.setItem(preference, String(teamId));
@@ -172,29 +176,34 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
                 </label>
               )}
               <ThemeToggle />
-              <Link
-                className="profile-link"
-                aria-label={"Profile " + (user?.displayName?.slice(0, 2).toUpperCase() ?? "")}
-                title={user?.displayName || "Profile"}
-                href="/profile"
-              >
-                {user ? (
-                  <Avatar
-                    kind="player"
-                    id={user.id}
-                    name={user.displayName ?? ""}
-                    size={34}
-                    fallback={user.displayName?.slice(0, 2).toUpperCase() || <UserRound />}
-                  />
-                ) : (
-                  <UserRound />
-                )}
-              </Link>
+              {!user?.demoTeamId && (
+                <Link
+                  className="profile-link"
+                  aria-label={"Profile " + (user?.displayName?.slice(0, 2).toUpperCase() ?? "")}
+                  title={user?.displayName || "Profile"}
+                  href="/profile"
+                >
+                  {user ? (
+                    <Avatar
+                      kind="player"
+                      id={user.id}
+                      name={user.displayName ?? ""}
+                      size={34}
+                      fallback={user.displayName?.slice(0, 2).toUpperCase() || <UserRound />}
+                    />
+                  ) : (
+                    <UserRound />
+                  )}
+                </Link>
+              )}
             </div>
             <Realtime notify={tell} />
           </div>
         </header>
         <main className="shell" id="content">
+          {user?.demoTeamId && (
+            <PortfolioGuide teamId={user.demoTeamId} booking={user.demoBooking} />
+          )}
           {error ? (
             <Problem
               text={error}

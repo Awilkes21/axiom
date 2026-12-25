@@ -1,0 +1,45 @@
+# Use with docker-compose.release.yml and the portfolio runner.
+services:
+  db:
+    environment:
+      POSTGRES_DB: axiom_portfolio
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "axiom", "-d", "axiom_portfolio"]
+
+  portfolio-data:
+    image: axiom/portfolio-data:${RELEASE:?Missing release ID}
+    build:
+      context: ./backend
+      target: development
+    profiles: [portfolio-data]
+    command: ["node", "demo/portfolio.js"]
+    environment:
+      DB_URL: postgres://axiom:${DB_PASSWORD}@db:5432/axiom_portfolio
+      PORTFOLIO_DB_PASSWORD: ${DB_APP_PASSWORD}
+
+  backend:
+    build: ./backend
+    environment:
+      AXIOM_PORTFOLIO_DEMO: "true"
+      DB_URL: postgres://axiom_demo_reader:${DB_APP_PASSWORD}@db:5432/axiom_portfolio
+      DISCORD_WEBHOOK_KEY: ""
+      GOOGLE_CLIENT_ID: ""
+      STEAM_LOGIN_ENABLED: "false"
+      AUTH_CALLBACK_BASE_URL: ""
+      DISCORD_CLIENT_ID: ""
+      DISCORD_CLIENT_SECRET: ""
+      RIOT_CLIENT_ID: ""
+      RIOT_CLIENT_SECRET: ""
+      BATTLENET_CLIENT_ID: ""
+      BATTLENET_CLIENT_SECRET: ""
+      WEBSOCKET_EVENTS_URL: ""
+      MODERATOR_ACCOUNT_IDS: ""
+
+  frontend:
+    build: ./frontend
+
+  websocket:
+    build: ./websocket
+
+  nginx:
+    build: ./docker/nginx

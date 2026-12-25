@@ -1,0 +1,40 @@
+.portfolio-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 22px;
+  padding: 12px 16px;
+  margin-bottom: 24px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  background: var(--panel);
+}
+.portfolio-guide p {
+  margin-bottom: 3px;
+}
+.portfolio-guide nav {
+  width: auto;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  overflow: visible;
+  align-self: center;
+  justify-content: flex-start;
+}
+.portfolio-guide nav a {
+  min-height: 32px;
+  color: var(--accent);
+  font-size: 13px;
+}
+@media (max-width: 600px) {
+  .portfolio-guide {
+    padding: 11px 13px;
+    margin-bottom: 18px;
+  }
+  .portfolio-guide nav {
+    gap: 2px 14px;
+  }
+  .portfolio-guide-intro {
+    display: none;
+  }
+}

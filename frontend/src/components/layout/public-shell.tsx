@@ -11,16 +11,19 @@ import { getCurrentUser } from "@/lib/api/endpoints";
 import { ThemeToggle } from "./theme-toggle";
 import "./public-shell.css";
 
-const SignedIn = createContext(false);
-export const usePublicSession = () => useContext(SignedIn);
+const PublicSession = createContext<User | undefined>(undefined);
+export const usePublicSession = () => !!useContext(PublicSession);
+export const usePublicDemo = () => useContext(PublicSession)?.demoTeamId;
 
 export function PublicShell({ children }: { children: ReactNode }) {
   const route = usePathname();
   // Public content stays readable even when the workspace API is unavailable.
   const { data } = useRequest<{ user?: User }>("public-session", getCurrentUser);
-  const signed = !!data?.user;
+  const user = data?.user;
+  const signed = !!user;
+  const demoTeam = user?.demoTeamId;
   return (
-    <SignedIn.Provider value={signed}>
+    <PublicSession.Provider value={user}>
       <div className="public-site">
         <a href="#content" className="skip">
           Skip to content
@@ -37,9 +40,14 @@ export function PublicShell({ children }: { children: ReactNode }) {
             </nav>
             <div className="public-actions">
               <ThemeToggle />
-              <Link href={signed ? "/profile" : "/login"}>{signed ? "Profile" : "Sign in"}</Link>
-              <Link className="primary" href={signed ? "/dashboard" : "/signup"}>
-                {signed ? "Open schedule" : "Create account"} <ArrowUpRight />
+              {!demoTeam && (
+                <Link href={signed ? "/profile" : "/login"}>{signed ? "Profile" : "Sign in"}</Link>
+              )}
+              <Link
+                className="primary"
+                href={demoTeam ? "/dashboard?teamId=" + demoTeam : signed ? "/dashboard" : "/signup"}
+              >
+                {demoTeam ? "Try demo" : signed ? "Open schedule" : "Create account"} <ArrowUpRight />
               </Link>
             </div>
           </div>
@@ -56,6 +64,6 @@ export function PublicShell({ children }: { children: ReactNode }) {
           </div>
         </footer>
       </div>
-    </SignedIn.Provider>
+    </PublicSession.Provider>
   );
 }

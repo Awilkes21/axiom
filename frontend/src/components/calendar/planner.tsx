@@ -180,7 +180,7 @@ function Schedule({
     members.filter((m) => lineupRole(m) === "starter").map((m) => m.accountId),
   );
   const days = weekOf(start);
-  const canBook = manages(role);
+  const canBook = manages(role) && !user?.demoTeamId;
   const market = "/scrims/marketplace?teamId=" + team.id;
   useRealtimeEvents((event) => {
     if (event.type.startsWith("scrim:")) feed.refresh();
@@ -238,7 +238,7 @@ function Schedule({
         >
           <Search />
         </button>
-        {role && (
+        {role && !user?.demoTeamId && (
           <button className="secondary" onClick={() => edit(true)}>
             <Pencil />
             My availability
@@ -287,7 +287,7 @@ function Schedule({
             matches={matches}
             minutes={minutes}
             duration={duration}
-            edit={() => edit(true)}
+            edit={user?.demoTeamId ? undefined : () => edit(true)}
             book={canBook ? (s) => book({ date: new Date(s), slot: s, minutes }) : undefined}
           />
         ) : (
@@ -795,6 +795,7 @@ function Match({
   const { team, members } = details;
   const { run, busy, error } = useAction();
   const role = members.find((p) => p.accountId === user?.id)?.role;
+  const canEdit = manages(role) && !user?.demoTeamId;
   const blocked = m.opponentBusy || clash?.status === "confirmed";
   const expired = m.status === "pending" && Date.parse(m.scheduledAt) <= Date.now();
   const invite = incoming(m, team.id);
@@ -867,7 +868,7 @@ function Match({
                 time(clash.scheduledAt)}
         </p>
       )}
-      {manages(role) && invite && !expired && !m.offer && (
+      {canEdit && invite && !expired && !m.offer && (
         <div className="actions">
           <button disabled={busy || blocked} className="primary" onClick={() => act("accepted")}>
             Accept invite
@@ -877,7 +878,7 @@ function Match({
           </button>
         </div>
       )}
-      {manages(role) &&
+      {canEdit &&
         m.hostTeamId !== team.id &&
         !m.offer &&
         (invite || m.status === "confirmed") &&
@@ -920,7 +921,7 @@ function Match({
             <MessageSquare />
             Message
           </Link>
-          {manages(role) &&
+          {canEdit &&
             m.hostTeamId !== team.id &&
             m.status === "confirmed" &&
             m.format.teamCount > 2 &&
@@ -942,7 +943,7 @@ function Match({
                 Leave lobby
               </button>
             )}
-          {manages(role) &&
+          {canEdit &&
             m.hostTeamId === team.id &&
             m.status !== "canceled" &&
             Date.parse(m.scheduledAt) > Date.now() && (
@@ -953,7 +954,7 @@ function Match({
                 refresh={refresh}
               />
             )}
-          {manages(role) &&
+          {canEdit &&
             m.hostTeamId !== team.id &&
             m.format.teamCount === 2 &&
             !invite &&

@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { seedFeedback } from "./feedback.js";
 import { seedRecruitment } from "./recruitment.js";
 import { seedInsights } from "./insights.js";
@@ -337,7 +338,7 @@ async function chat(db, clubs, game) {
   }
 }
 
-async function seed(db) {
+export async function seed(db) {
   await db.query("BEGIN");
   try {
     await db.query("SET LOCAL TIME ZONE 'UTC'");
@@ -472,7 +473,9 @@ async function run() {
     await db.end();
   }
 }
-run().catch((error) => {
-  console.error("Demo seed failed:", error.message);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  run().catch((error) => {
+    console.error("Demo seed failed:", error.message);
+    process.exitCode = 1;
+  });
+}

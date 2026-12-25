@@ -31,7 +31,7 @@ type Props = {
   minutes: number;
   duration: (minutes: number) => void;
   book?: (slot: string) => void;
-  edit: () => void;
+  edit?: () => void;
 };
 
 export function BestTimes({
@@ -148,9 +148,11 @@ export function BestTimes({
                   "-minute blocks with player availability. Try a shorter block or another week."}
           </Empty>
           <div className="actions">
-            <button className="secondary" onClick={edit}>
-              Edit availability
-            </button>
+            {edit && (
+              <button className="secondary" onClick={edit}>
+                Edit availability
+              </button>
+            )}
             <Link className="link" href={"/teams/" + team.id}>
               Check roster <ArrowRight />
             </Link>
